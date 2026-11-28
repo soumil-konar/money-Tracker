@@ -276,7 +276,12 @@ class FinanceRepository(
     }
 
     suspend fun bootstrap() {
-        purgeBogusRecoveredTransactions()
+        // One-time legacy cleanup. It used to run on every cold start and could silently delete
+        // records the user had kept; new promotional messages are already rejected at ingestion.
+        if (!setupPreferences.isLegacyPurgeComplete()) {
+            purgeBogusRecoveredTransactions()
+            setupPreferences.markLegacyPurgeComplete()
+        }
         reconcileAccountsAndBalances()
         refreshRecurringSuggestions()
         deduplicateTransactions(windowDays = 14)

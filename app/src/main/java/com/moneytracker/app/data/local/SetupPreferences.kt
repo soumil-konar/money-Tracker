@@ -19,8 +19,16 @@ class SetupPreferences(
         _isInitialSetupComplete.value = isComplete
     }
 
+    /** True once the one-time legacy promotional-record cleanup has run on this install. */
+    fun isLegacyPurgeComplete(): Boolean = preferences.getBoolean(KEY_LEGACY_PURGE_COMPLETE, false)
+
+    fun markLegacyPurgeComplete() {
+        preferences.edit().putBoolean(KEY_LEGACY_PURGE_COMPLETE, true).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "money_tracker_preferences"
         private const val KEY_INITIAL_SETUP_COMPLETE = "initial_setup_complete"
+        private const val KEY_LEGACY_PURGE_COMPLETE = "legacy_promo_purge_complete"
     }
 }
