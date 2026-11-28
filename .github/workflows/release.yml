@@ -81,6 +81,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Check the key alias exists in the keystore
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          keytool -list -keystore "$MT_KEYSTORE_PATH" -storepass "$MT_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/ks.txt" 2>&1 || { sed 's/^/keytool: /' "$RUNNER_TEMP/ks.txt"; echo "::error title=Keystore unreadable::keytool could not open the keystore (wrong password or bad file)"; exit 1; }
+          ALIASES="$(grep -E ', (PrivateKeyEntry|trustedCertEntry)' "$RUNNER_TEMP/ks.txt" | sed 's/,.*//' || true)"
+          echo "Aliases in keystore:"; echo "$ALIASES"
+          if ! printf '%s\n' "$ALIASES" | grep -Fxq -- "$MT_KEY_ALIAS"; then
+            FIRST="$(grep -E ', PrivateKeyEntry' "$RUNNER_TEMP/ks.txt" | sed 's/,.*//' | head -n 1)"
+            if [ -z "$FIRST" ]; then echo "::error title=No private key::the keystore has no private key entry"; exit 1; fi
+            echo "::warning title=Alias differs::MT_KEY_ALIAS does not match; using '$FIRST' from the keystore"
+            echo "MT_KEY_ALIAS=$FIRST" >> "$GITHUB_ENV"
+          fi
+
       - name: Prepare Android SDK (preinstalled on the runner)
         if: steps.signing.outputs.signed == 'true'
         run: |
