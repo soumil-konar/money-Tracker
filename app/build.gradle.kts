@@ -20,11 +20,38 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // Release signing comes from a gitignored keystore.properties in the repo root, or from
+    // environment variables in CI. Without either, release builds are left unsigned rather
+    // than falling back to the public debug key.
+    val keystoreProps = java.util.Properties().apply {
+        val file = rootProject.file("keystore.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    fun signingValue(propKey: String, envKey: String): String? =
+        (keystoreProps.getProperty(propKey) ?: System.getenv(envKey))?.takeIf { it.isNotBlank() }
+    val releaseStoreFile = signingValue("storeFile", "MT_KEYSTORE_PATH")
+    val releaseStorePassword = signingValue("storePassword", "MT_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = signingValue("keyAlias", "MT_KEY_ALIAS")
+    val releaseKeyPassword = signingValue("keyPassword", "MT_KEY_PASSWORD")
+    val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+        .all { it != null }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
