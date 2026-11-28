@@ -29,6 +29,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
+import com.moneytracker.app.BuildConfig
 import com.moneytracker.app.ui.greeting.TimeOfDayGreetingProvider
 import com.moneytracker.app.data.model.ContextualNudge
 import com.moneytracker.app.data.model.NudgeActionType
@@ -448,13 +449,21 @@ fun HomeScreen(
                 subtitle = "Last 7 days income vs expense",
             ) {
                 if (state.trendPoints.all { it.expense == 0.0 && it.income == 0.0 }) {
-                    EmptyContent(
-                        message = "The chart will start filling once transactions arrive.",
-                        onAction = {
-                            if (smsPermissionGranted) onImportRecentSms() else onRequestPermissions()
-                        },
-                        actionLabel = if (smsPermissionGranted) "Import recent SMS" else "Enable SMS access",
-                    )
+                    if (BuildConfig.SMS_INGESTION_ENABLED) {
+                        EmptyContent(
+                            message = "The chart will start filling once transactions arrive.",
+                            onAction = {
+                                if (smsPermissionGranted) onImportRecentSms() else onRequestPermissions()
+                            },
+                            actionLabel = if (smsPermissionGranted) "Import recent SMS" else "Enable SMS access",
+                        )
+                    } else {
+                        EmptyContent(
+                            message = "The chart will start filling once transactions arrive.",
+                            onAction = onAddTransactionClick,
+                            actionLabel = "Add a transaction",
+                        )
+                    }
                 } else {
                     CashflowTrendChart(
                         points = state.trendPoints,

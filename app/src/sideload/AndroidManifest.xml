@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Needed for "Import recent SMS" (SmsImportManager reads the inbox). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
 
     <application>
         <receiver

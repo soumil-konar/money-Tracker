@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.moneytracker.app.BuildConfig
 import com.moneytracker.app.ui.asDateTime
 import com.moneytracker.app.ui.components.PermissionBanner
 import com.moneytracker.app.ui.components.SectionCard
@@ -63,8 +64,8 @@ fun NotificationListenerSection(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // SMS Auto-Tracking Section
-        SectionCard(
+        // SMS Auto-Tracking Section (sideload flavor only; the Play Store build declares no SMS permissions)
+        if (BuildConfig.SMS_INGESTION_ENABLED) SectionCard(
             title = "SMS Auto-Tracking",
             subtitle = "Automated local parsing for bank and UPI transaction SMS alerts",
         ) {

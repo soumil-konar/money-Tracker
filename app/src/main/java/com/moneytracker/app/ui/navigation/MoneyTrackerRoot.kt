@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import com.moneytracker.app.BuildConfig
 import com.moneytracker.app.ui.asFullDate
 import com.moneytracker.app.ui.asTime
 import androidx.activity.compose.BackHandler
@@ -1122,16 +1123,19 @@ private fun AccountEntity.toDraft(): AccountDraft {
 }
 
 private fun android.content.Context.hasSmsPermissions(): Boolean {
+    // The Play Store flavor declares no SMS permissions, so they can never be granted there.
+    if (!BuildConfig.SMS_INGESTION_ENABLED) return false
     val readSms = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
     val receiveSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
     return readSms && receiveSms
 }
 
 private fun android.content.Context.smsPermissionArray(): Array<String> {
-    val permissions = mutableListOf(
-        Manifest.permission.READ_SMS,
-        Manifest.permission.RECEIVE_SMS,
-    )
+    val permissions = mutableListOf<String>()
+    if (BuildConfig.SMS_INGESTION_ENABLED) {
+        permissions += Manifest.permission.READ_SMS
+        permissions += Manifest.permission.RECEIVE_SMS
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         permissions += Manifest.permission.POST_NOTIFICATIONS
     }
