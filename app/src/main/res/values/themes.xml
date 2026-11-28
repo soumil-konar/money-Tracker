@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
+    <!--
+        App theme. Compose draws all content; this only sets the window background shown
+        before the first frame and during activity transitions. System bar icon colours are
+        set at runtime by enableEdgeToEdge() from the in-app theme.
+    -->
     <style name="Theme.MoneyTracker" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+        <item name="android:windowBackground">@color/app_window_background</item>
+    </style>
+
+    <!-- Launch theme: branded splash on every API level via androidx.core:core-splashscreen. -->
+    <style name="Theme.MoneyTracker.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/app_window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.MoneyTracker</item>
     </style>
 </resources>
-

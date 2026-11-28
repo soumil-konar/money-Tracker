@@ -5,8 +5,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.moneytracker.app.data.local.ThemeMode
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +41,8 @@ class MainActivity : FragmentActivity() {
     private var deepLinkDestination by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Must run before super.onCreate; switches from the splash theme to the app theme.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         openAddTransactionOnLaunch = intent?.getBooleanExtra(
             BalanceWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION,
@@ -138,6 +144,25 @@ class MainActivity : FragmentActivity() {
             val themeAccent by container.themePreferences.themeAccent.collectAsStateWithLifecycle()
             val isDynamicColorEnabled by container.themePreferences.isDynamicColorEnabled.collectAsStateWithLifecycle()
 
+            // System bar icons follow the in-app theme, not just the system setting, so a dark
+            // in-app theme on a light system still gets light status-bar icons.
+            val isSystemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
+            DisposableEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { isDarkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_NAV_SCRIM, DARK_NAV_SCRIM) { isDarkTheme },
+                )
+                onDispose {}
+            }
+
             MoneyTrackerTheme(
                 themeMode = themeMode,
                 themeAccent = themeAccent,
@@ -169,6 +194,12 @@ class MainActivity : FragmentActivity() {
         intent.getStringExtra(AppNotificationManager.EXTRA_DESTINATION)?.let {
             deepLinkDestination = it
         }
+    }
+
+    private companion object {
+        // Same scrims androidx.activity uses by default for 3-button navigation.
+        val LIGHT_NAV_SCRIM = android.graphics.Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+        val DARK_NAV_SCRIM = android.graphics.Color.argb(0x80, 0x1B, 0x1B, 0x1B)
     }
 
     private fun applyRecentsProtection(isLockEnabled: Boolean) {
