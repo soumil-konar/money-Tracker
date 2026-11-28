@@ -172,7 +172,6 @@ fun MoneyTrackerRoot(
     val isCloudConsentGiven by viewModel.isCloudConsentGiven.collectAsStateWithLifecycle()
     // Dismissing the consent prompt hides it for this session; Settings > AI can reopen it.
     var isCloudConsentPromptDismissed by rememberSaveable { mutableStateOf(false) }
-    val reviewTransactions by viewModel.reviewTransactions.collectAsStateWithLifecycle()
     val hasChosenPrivacyMode by viewModel.hasChosenPrivacyMode.collectAsStateWithLifecycle()
     val messageRetention by viewModel.messageRetention.collectAsStateWithLifecycle()
     val hasSavedApiKey by viewModel.hasSavedApiKey.collectAsStateWithLifecycle()
@@ -1140,6 +1139,8 @@ fun MoneyTrackerRoot(
     }
 
     if (showReviewInbox) {
+        // Collected only while the inbox is open, so the root isn't redrawn for it the rest of the time.
+        val reviewTransactions by viewModel.reviewTransactions.collectAsStateWithLifecycle()
         ReviewInboxSheet(
             transactions = reviewTransactions,
             onKeep = { viewModel.keepReviewTransaction(it.id) },

@@ -40,17 +40,21 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.moneytracker.app.data.db.TransactionDao
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,6 +83,12 @@ class MainViewModel(
     private val _reviewPromptEvents = MutableSharedFlow<Boolean>()
     val reviewPromptEvents = _reviewPromptEvents.asSharedFlow()
     val isOnline: StateFlow<Boolean> = connectivityObserver?.isOnline ?: MutableStateFlow(true)
+
+    // One database query for the full transaction list, shared by every derived list below.
+    // Before, four separate collectors each re-ran it (including every message body) on every write.
+    private val allTransactions: SharedFlow<List<TransactionRecord>> = repository.transactions
+        .debounceAfterFirst(TRANSACTION_BURST_MILLIS)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val selectedFilter = MutableStateFlow(TransactionFilter.ALL)
     private val currentSearchQuery = MutableStateFlow("")
@@ -265,7 +275,7 @@ class MainViewModel(
     )
 
     val categories: StateFlow<List<TransactionCategory>> = combine(
-        repository.transactions,
+        allTransactions,
         repository.categoryPreferences?.customCategories ?: MutableStateFlow(emptyList()),
     ) { txs, customCats ->
         val fromTransactions = txs.map { it.category }
@@ -273,7 +283,7 @@ class MainViewModel(
         val distinct = all.distinctBy { it.name.uppercase() }.sortedBy { it.label }
         TransactionCategory.registerAll(distinct)
         distinct
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = TransactionCategory.allCategories(),
@@ -360,7 +370,7 @@ class MainViewModel(
         )
 
     val filteredTransactions: StateFlow<List<TransactionRecord>> = combine(
-        repository.transactions,
+        allTransactions,
         selectedFilter,
         currentSearchQuery,
     ) { transactions, filter, query ->
@@ -403,7 +413,7 @@ class MainViewModel(
                     it.accountName?.lowercase()?.contains(q) == true
             }
         }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -526,7 +536,7 @@ class MainViewModel(
     val dismissedAtmPromptIds: StateFlow<Set<Long>> = _dismissedAtmPromptIds.asStateFlow()
 
     val untransferredAtmTransactions: StateFlow<List<TransactionRecord>> = combine(
-        repository.transactions,
+        allTransactions,
         _dismissedAtmPromptIds,
     ) { txList: List<TransactionRecord>, dismissedIds: Set<Long> ->
         val oneWeekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
@@ -535,7 +545,7 @@ class MainViewModel(
                 tx.id !in dismissedIds &&
                 tx.occurredAtMillis >= oneWeekAgo
         }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -883,8 +893,9 @@ class MainViewModel(
     }
 
     /** Auto-captured transactions waiting for the user to keep or dismiss them. */
-    val reviewTransactions: StateFlow<List<TransactionRecord>> = repository.transactions
+    val reviewTransactions: StateFlow<List<TransactionRecord>> = allTransactions
         .map { all -> all.filter { it.status == TransactionStatus.REVIEW } }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val undoEvents = MutableSharedFlow<UndoableAction>(extraBufferCapacity = 1)
@@ -1154,6 +1165,8 @@ class MainViewModel(
     }
 
     companion object {
+        // Writes for one incoming transaction land within a few tens of ms; wait this long for the burst to end.
+        private const val TRANSACTION_BURST_MILLIS = 120L
         private const val SECURE_STORAGE_FAILED_MESSAGE =
             "Couldn't save securely on this device, so nothing was stored. Please try again."
     }
