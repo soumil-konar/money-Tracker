@@ -44,6 +44,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -117,7 +120,7 @@ private fun DiagnosticRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiSettingsSection(
-    aiApiKey: String,
+    savedApiKeyHint: String,
     isAiEnabled: Boolean,
     selectedModel: String,
     engineMode: AiEngineMode,
@@ -125,6 +128,7 @@ fun AiSettingsSection(
     isPixel9Ready: Boolean,
     aiTestStatus: String?,
     onUpdateApiKey: (String) -> Unit,
+    onRemoveApiKey: () -> Unit,
     onToggleAiEnabled: (Boolean) -> Unit,
     onSelectModel: (String) -> Unit,
     onSelectEngineMode: (AiEngineMode) -> Unit,
@@ -141,7 +145,9 @@ fun AiSettingsSection(
     val haptics = LocalAppHaptics.current
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    var keyInput by rememberSaveable(aiApiKey) { mutableStateOf(aiApiKey) }
+    // Write-only: the field starts empty and is never saved to instance state.
+    var keyInput by remember { mutableStateOf("") }
+    val hasSavedKey = savedApiKeyHint.isNotBlank()
     var isGuideExpanded by rememberSaveable { mutableStateOf(false) }
     var localBenchmarkResult by remember { mutableStateOf<BenchmarkUiResult?>(null) }
     var isBenchmarking by remember { mutableStateOf(false) }
@@ -211,7 +217,7 @@ fun AiSettingsSection(
                             icon = Icons.Outlined.Bolt,
                             highlightColor = MaterialTheme.colorScheme.primary,
                         )
-                        val isCloudActive = aiApiKey.isNotBlank() && isAiEnabled && engineMode != AiEngineMode.ON_DEVICE_ONLY
+                        val isCloudActive = hasSavedKey && isAiEnabled && engineMode != AiEngineMode.ON_DEVICE_ONLY
                         DiagnosticRow(
                             label = "Cloud Backup",
                             value = if (isCloudActive) "Active (Gemini 2.5 Flash Lite)" else "Not Configured",
@@ -434,11 +440,18 @@ fun AiSettingsSection(
                 OutlinedTextField(
                     value = keyInput,
                     onValueChange = { keyInput = it },
-                    label = { Text("Google AI Studio API Key") },
-                    placeholder = { Text("AIzaSy...") },
+                    label = { Text(if (hasSavedKey) "Replace API Key" else "Google AI Studio API Key") },
+                    placeholder = { Text(if (hasSavedKey) "Saved key $savedApiKeyHint" else "AIzaSy...") },
+                    supportingText = if (hasSavedKey) {
+                        { Text("Key saved ($savedApiKeyHint). Paste a new key to replace it.") }
+                    } else {
+                        null
+                    },
                     leadingIcon = {
                         Icon(Icons.Outlined.Key, contentDescription = null)
                     },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -456,7 +469,9 @@ fun AiSettingsSection(
                         onClick = {
                             haptics.click()
                             onUpdateApiKey(keyInput)
+                            keyInput = ""
                         },
+                        enabled = keyInput.isNotBlank(),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text("Save Key")
@@ -475,6 +490,17 @@ fun AiSettingsSection(
                         )
                         Spacer(modifier = Modifier.size(6.dp))
                         Text("Test Connection")
+                    }
+                }
+
+                if (hasSavedKey) {
+                    TextButton(
+                        onClick = {
+                            haptics.warning()
+                            onRemoveApiKey()
+                        },
+                    ) {
+                        Text("Remove saved key")
                     }
                 }
 

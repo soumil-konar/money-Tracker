@@ -141,7 +141,7 @@ fun MoneyTrackerRoot(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val isAiAnalyzing by viewModel.isAiAnalyzing.collectAsStateWithLifecycle()
-    val aiApiKey by viewModel.aiApiKey.collectAsStateWithLifecycle()
+    val aiApiKeyHint by viewModel.aiApiKeyHint.collectAsStateWithLifecycle()
     val isAiEnabled by viewModel.isAiEnabled.collectAsStateWithLifecycle()
     val selectedModel by viewModel.selectedModel.collectAsStateWithLifecycle()
     val engineMode by viewModel.engineMode.collectAsStateWithLifecycle()
@@ -159,7 +159,7 @@ fun MoneyTrackerRoot(
     val untransferredAtmTransactions by viewModel.untransferredAtmTransactions.collectAsStateWithLifecycle()
     val isEmailSyncEnabled by viewModel.isEmailSyncEnabled.collectAsStateWithLifecycle()
     val emailAddress by viewModel.emailAddress.collectAsStateWithLifecycle()
-    val emailAppPassword by viewModel.emailAppPassword.collectAsStateWithLifecycle()
+    val hasSavedEmailAppPassword by viewModel.hasSavedEmailAppPassword.collectAsStateWithLifecycle()
     val emailLastSyncTimestamp by viewModel.emailLastSyncTimestamp.collectAsStateWithLifecycle()
     val emailLastSyncStatus by viewModel.emailLastSyncStatus.collectAsStateWithLifecycle()
     val isEmailSyncing by viewModel.isEmailSyncing.collectAsStateWithLifecycle()
@@ -480,7 +480,7 @@ fun MoneyTrackerRoot(
                                     smsPermissionGranted = smsPermissionGranted,
                                     onRequestPermissions = { permissionLauncher.launch(context.smsPermissionArray()) },
                                     onImportRecentSms = { viewModel.importRecentSms(context.contentResolver) },
-                                    aiApiKey = aiApiKey,
+                                    aiApiKeyHint = aiApiKeyHint,
                                     isAiEnabled = isAiEnabled,
                                     selectedModel = selectedModel,
                                     engineMode = engineMode,
@@ -500,6 +500,7 @@ fun MoneyTrackerRoot(
                                     onRunBenchmark = viewModel::runOnDeviceBenchmark,
                                     aiTestStatus = aiTestStatus,
                                     onUpdateApiKey = viewModel::updateAiApiKey,
+                                    onRemoveApiKey = viewModel::removeAiApiKey,
                                     onToggleAiEnabled = viewModel::setAiEnabled,
                                     onSelectModel = viewModel::setSelectedModel,
                                     onSelectEngineMode = viewModel::setAiEngineMode,
@@ -551,7 +552,7 @@ fun MoneyTrackerRoot(
                                     onResetExclusionKeywords = viewModel::resetExclusionKeywords,
                                     isEmailSyncEnabled = isEmailSyncEnabled,
                                     emailAddress = emailAddress,
-                                    emailAppPassword = emailAppPassword,
+                                    hasSavedEmailAppPassword = hasSavedEmailAppPassword,
                                     emailLastSyncTimestamp = emailLastSyncTimestamp,
                                     emailLastSyncStatus = emailLastSyncStatus,
                                     isEmailSyncing = isEmailSyncing,

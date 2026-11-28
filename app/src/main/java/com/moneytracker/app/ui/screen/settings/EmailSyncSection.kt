@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +60,7 @@ import com.moneytracker.app.ui.haptics.LocalAppHaptics
 fun EmailSyncSection(
     isEmailSyncEnabled: Boolean,
     emailAddress: String,
-    emailAppPassword: String,
+    hasSavedAppPassword: Boolean,
     emailLastSyncTimestamp: Long,
     emailLastSyncStatus: String?,
     isEmailSyncing: Boolean,
@@ -74,7 +75,8 @@ fun EmailSyncSection(
 ) {
     val haptics = LocalAppHaptics.current
     var emailInput by rememberSaveable(emailAddress) { mutableStateOf(emailAddress) }
-    var passwordInput by rememberSaveable(emailAppPassword) { mutableStateOf(emailAppPassword) }
+    // Write-only: starts empty and is never saved to instance state. Blank means "keep saved".
+    var passwordInput by remember { mutableStateOf("") }
     var isPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var isDisclosuresExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -159,8 +161,15 @@ fun EmailSyncSection(
                 OutlinedTextField(
                     value = passwordInput,
                     onValueChange = { passwordInput = it },
-                    label = { Text("Gmail App Password") },
-                    placeholder = { Text("Enter your 16-character App Password") },
+                    label = { Text(if (hasSavedAppPassword) "Replace App Password" else "Gmail App Password") },
+                    placeholder = {
+                        Text(if (hasSavedAppPassword) "Saved. Leave blank to keep it." else "Enter your 16-character App Password")
+                    },
+                    supportingText = if (hasSavedAppPassword) {
+                        { Text("An App Password is saved on this device. It is never shown again.") }
+                    } else {
+                        null
+                    },
                     visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     leadingIcon = {
                         Icon(Icons.Outlined.Lock, contentDescription = null)
@@ -261,6 +270,7 @@ fun EmailSyncSection(
                         onClick = {
                             haptics.click()
                             onUpdateEmailCredentials(emailInput, passwordInput)
+                            passwordInput = ""
                         },
                         modifier = Modifier.weight(1f),
                     ) {

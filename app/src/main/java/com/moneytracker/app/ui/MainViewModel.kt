@@ -119,7 +119,10 @@ class MainViewModel(
     private val _isAssistantThinking = MutableStateFlow(false)
     val isAssistantThinking: StateFlow<Boolean> = _isAssistantThinking
 
-    val aiApiKey: StateFlow<String> = repository.aiPreferences.apiKey
+    // The UI only ever sees a masked hint ("••••abcd"), never the decrypted key.
+    val aiApiKeyHint: StateFlow<String> = repository.aiPreferences.apiKey
+        .map { maskSecret(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, maskSecret(repository.aiPreferences.apiKey.value))
     val isAiEnabled: StateFlow<Boolean> = repository.aiPreferences.isAiEnabled
     val selectedModel: StateFlow<String> = repository.aiPreferences.selectedModel
     val engineMode: StateFlow<AiEngineMode> = repository.aiPreferences.engineMode
@@ -159,7 +162,10 @@ class MainViewModel(
 
     val isEmailSyncEnabled: StateFlow<Boolean> = repository.emailPreferences.isEmailSyncEnabled
     val emailAddress: StateFlow<String> = repository.emailPreferences.emailAddress
-    val emailAppPassword: StateFlow<String> = repository.emailPreferences.appPassword
+    // Only whether a password is saved; the decrypted value never reaches the UI.
+    val hasSavedEmailAppPassword: StateFlow<Boolean> = repository.emailPreferences.appPassword
+        .map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.emailPreferences.appPassword.value.isNotBlank())
     val emailLastSyncTimestamp: StateFlow<Long> = repository.emailPreferences.lastSyncTimestamp
     val emailLastSyncStatus: StateFlow<String?> = repository.emailPreferences.lastSyncStatus
     private val _isEmailSyncing = MutableStateFlow(false)
@@ -394,8 +400,14 @@ class MainViewModel(
     }
 
     fun updateAiApiKey(key: String) {
+        if (key.isBlank()) return
         repository.aiPreferences.setApiKey(key)
         emitMessage("AI API key saved.")
+    }
+
+    fun removeAiApiKey() {
+        repository.aiPreferences.setApiKey("")
+        emitMessage("AI API key removed.")
     }
 
     fun setAiEnabled(enabled: Boolean) {
@@ -883,11 +895,14 @@ class MainViewModel(
         repository.emailPreferences.setEmailSyncEnabled(enabled)
     }
 
-    fun updateEmailCredentials(email: String, appPassword: String) {
+    fun updateEmailCredentials(email: String, newAppPassword: String) {
+        // A blank password field means "keep the saved one" (the UI never shows it).
+        val appPassword = newAppPassword.ifBlank { repository.emailPreferences.appPassword.value }
         repository.emailPreferences.setCredentials(email, appPassword)
     }
 
-    fun testEmailConnection(email: String, appPassword: String) {
+    fun testEmailConnection(email: String, newAppPassword: String) {
+        val appPassword = newAppPassword.ifBlank { repository.emailPreferences.appPassword.value }
         viewModelScope.launch {
             _emailTestStatus.value = "Testing Gmail connection..."
             syncGmailAlertsUseCase.testEmailCredentials(email, appPassword)
