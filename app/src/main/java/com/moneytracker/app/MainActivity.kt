@@ -1,7 +1,10 @@
 package com.moneytracker.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +43,8 @@ class MainActivity : FragmentActivity() {
             false,
         ) ?: false
         deepLinkDestination = intent?.getStringExtra(AppNotificationManager.EXTRA_DESTINATION)
+        // Apply before the first frame so the Recents snapshot never shows balances.
+        applyRecentsProtection((application as MoneyTrackerApp).container.securityPreferences.isBiometricEnabled.value)
         enableEdgeToEdge()
 
         setContent {
@@ -81,6 +86,12 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
+            // With the app lock on, keep balances out of the Recents thumbnail. API 33+ can hide
+            // just the thumbnail; older versions need FLAG_SECURE (which also blocks screenshots).
+            LaunchedEffect(isBiometricEnabled) {
+                applyRecentsProtection(isBiometricEnabled)
+            }
+
             DisposableEffect(isBiometricEnabled, biometricTimeout) {
                 if (!isBiometricEnabled) {
                     isAppLocked = false
@@ -94,9 +105,10 @@ class MainActivity : FragmentActivity() {
                                 if (isAppLocked) {
                                     triggerUnlock()
                                 } else if (lastStopTimestamp > 0L) {
-                                    val elapsed = System.currentTimeMillis() - lastStopTimestamp
+                                    // Monotonic clock: changing the device time can't skip the lock.
+                                    val elapsed = SystemClock.elapsedRealtime() - lastStopTimestamp
                                     val timeoutMillis = biometricTimeout.seconds * 1000L
-                                    if (elapsed >= timeoutMillis) {
+                                    if (elapsed < 0L || elapsed >= timeoutMillis) {
                                         isAppLocked = true
                                         triggerUnlock()
                                     }
@@ -105,7 +117,7 @@ class MainActivity : FragmentActivity() {
                         }
                         Lifecycle.Event.ON_STOP -> {
                             if (isBiometricEnabled) {
-                                lastStopTimestamp = System.currentTimeMillis()
+                                lastStopTimestamp = SystemClock.elapsedRealtime()
                                 if (biometricTimeout == BiometricLockTimeout.IMMEDIATELY) {
                                     isAppLocked = true
                                 }
@@ -159,4 +171,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyRecentsProtection(isLockEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!isLockEnabled)
+        } else if (isLockEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 }

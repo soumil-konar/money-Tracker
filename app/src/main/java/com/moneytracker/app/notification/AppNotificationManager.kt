@@ -65,6 +65,22 @@ class AppNotificationManager(private val context: Context) {
         }
     }
 
+    /**
+     * Redacted version shown on a secure lock screen: no amounts, merchants or categories.
+     */
+    private fun buildPublicVersion(
+        channelId: String,
+        text: String,
+        pendingIntent: PendingIntent,
+    ): android.app.Notification =
+        NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(text)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
     fun showDailyRecap(spentToday: Double, txCount: Int, remainingBuffer: Double) {
         if (!hasNotificationPermission()) return
 
@@ -94,6 +110,8 @@ class AppNotificationManager(private val context: Context) {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_DAILY_INSIGHTS, "Your daily recap is ready", pendingIntent))
             .build()
 
         notificationManager.notify(NOTIFICATION_ID_DAILY_RECAP, notification)
@@ -129,6 +147,8 @@ class AppNotificationManager(private val context: Context) {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_BUDGET_ALERTS, "A budget needs your attention", pendingIntent))
             .build()
 
         val notificationId = NOTIFICATION_ID_BUDGET_BASE + (category.hashCode() and 0x7FFF)
@@ -164,6 +184,8 @@ class AppNotificationManager(private val context: Context) {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_BUDGET_ALERTS, "You have an upcoming bill", pendingIntent))
             .build()
 
         val notificationId = NOTIFICATION_ID_BILL_BASE + (merchant.hashCode() and 0x7FFF)
