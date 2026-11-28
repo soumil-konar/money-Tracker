@@ -1,0 +1,152 @@
+name: Release
+
+# Publishes a GitHub release for a version tag (for example v1.2.0), using the notes in
+# docs/releases/<tag>.md. If the signing secrets below are set, it also builds the sideload release
+# APK, signs it, verifies the signature and attaches it with a SHA-256 file. Without them it still
+# publishes the notes and attaches no APK, because an APK signed with a throwaway key could never be
+# updated in place by the next release.
+#
+# Repository secrets for signing (Settings > Secrets and variables > Actions):
+#   MT_KEYSTORE_BASE64    the keystore file, base64-encoded
+#   MT_KEYSTORE_PASSWORD  the keystore password
+#   MT_KEY_ALIAS          the key alias
+#   MT_KEY_PASSWORD       the key password
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)publish, for example v1.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Check the tag, app version and release notes agree
+        run: |
+          VERSION="${TAG#v}"
+          NAME=$(grep -E 'versionName *=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "tag=$TAG  versionName=$NAME"
+          if [ "$VERSION" != "$NAME" ]; then
+            echo "::error title=Version mismatch::tag $TAG does not match versionName $NAME in app/build.gradle.kts"
+            exit 1
+          fi
+          if [ ! -f "docs/releases/$TAG.md" ]; then
+            echo "::error title=Missing release notes::docs/releases/$TAG.md does not exist"
+            exit 1
+          fi
+
+      - name: Decide whether signing is configured
+        id: signing
+        env:
+          KS_B64: ${{ secrets.MT_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.MT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MT_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MT_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "MT_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "MT_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "MT_KEY_ALIAS=$KEY_ALIAS"
+              echo "MT_KEY_PASSWORD=$KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=No APK will be attached::the MT_KEYSTORE_* signing secrets are not set"
+          fi
+
+      - name: Set up JDK 17
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK (preinstalled on the runner)
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Set up Gradle
+        if: steps.signing.outputs.signed == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the signed sideload release APK
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --stacktrace :app:assembleSideloadRelease
+
+      - name: Verify the signature and collect the APK
+        if: steps.signing.outputs.signed == 'true'
+        id: apk
+        run: |
+          SRC=$(ls app/build/outputs/apk/sideload/release/*.apk | head -n1)
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$SRC" | tee apksigner.txt
+          CERT=$(grep -m1 'certificate SHA-256 digest' apksigner.txt | sed 's/.*: //')
+          NAME="money-tracker-$TAG.apk"
+          cp "$SRC" "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
+          SIZE=$(du -m "$NAME" | cut -f1)
+          {
+            echo "name=$NAME"
+            echo "sha=$(cut -d' ' -f1 "$NAME.sha256")"
+            echo "cert=$CERT"
+            echo "size=$SIZE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compose the release notes
+        run: |
+          NOTES="docs/releases/$TAG.md"
+          echo "TITLE=$(head -n1 "$NOTES" | sed 's/^# *//')" >> "$GITHUB_ENV"
+          tail -n +2 "$NOTES" > release-notes.md
+          {
+            echo
+            echo "### Verification & Checksums"
+            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+              echo "- **Artifact:** \`${{ steps.apk.outputs.name }}\` (sideload build, includes SMS capture)"
+              echo "- **File size:** ${{ steps.apk.outputs.size }} MB"
+              echo "- **SHA-256:** \`${{ steps.apk.outputs.sha }}\`"
+              echo "- **Signing certificate SHA-256:** \`${{ steps.apk.outputs.cert }}\`"
+            else
+              echo "- **APK:** not attached to this release. Release signing has not been configured yet, and an APK signed with a temporary key could not be updated in place by later releases. Build it from this tag with \`./gradlew assembleSideloadRelease\`, or use the debug APK from the CI run."
+            fi
+            echo "- **Package name:** \`com.moneytracker.app\`"
+            echo "- **Minimum Android version:** Android 8.0 (API level 26)"
+            echo "- **Target Android version:** Android 15 (API level 35)"
+          } >> release-notes.md
+
+      - name: Create or update the GitHub release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --verify-tag
+          fi
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            gh release upload "$TAG" "${{ steps.apk.outputs.name }}" "${{ steps.apk.outputs.name }}.sha256" --clobber
+          fi
+          echo "### Release $TAG published" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
