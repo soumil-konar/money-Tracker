@@ -2620,17 +2620,36 @@ fun TrueUpBalanceDialog(
     }
 }
 
+/** Plain-language strength hint for a new backup passphrase. */
+internal fun backupPassphraseStrengthHint(passphrase: String): String {
+    val minLength = com.moneytracker.app.backup.BackupManager.MIN_PASSPHRASE_LENGTH
+    if (passphrase.length < minLength) return "Too short: ${minLength - passphrase.length} more characters needed"
+    val classes = listOf(
+        passphrase.any { it.isLowerCase() },
+        passphrase.any { it.isUpperCase() },
+        passphrase.any { it.isDigit() },
+        passphrase.any { !it.isLetterOrDigit() },
+    ).count { it }
+    return when {
+        passphrase.length >= 16 || (passphrase.length >= 12 && classes >= 3) -> "Strong"
+        classes >= 2 -> "Good. Longer is stronger."
+        else -> "Weak: add more words, numbers or symbols"
+    }
+}
+
 @Composable
 fun ExportBackupPassphraseDialog(
     onDismiss: () -> Unit,
     onConfirm: (passphrase: String) -> Unit,
 ) {
     val haptics = LocalAppHaptics.current
-    var passphrase by rememberSaveable { mutableStateOf("") }
-    var confirmPassphrase by rememberSaveable { mutableStateOf("") }
+    // Passphrases are kept in memory only (not saved instance state).
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
     var isPassphraseVisible by rememberSaveable { mutableStateOf(false) }
 
-    val isLengthValid = passphrase.length >= 6
+    val isLengthValid = passphrase.length >= com.moneytracker.app.backup.BackupManager.MIN_PASSPHRASE_LENGTH
+    val strengthHint = backupPassphraseStrengthHint(passphrase)
     val isMatch = passphrase == confirmPassphrase
     val canExport = isLengthValid && isMatch
 
@@ -2643,8 +2662,11 @@ fun ExportBackupPassphraseDialog(
         OutlinedTextField(
             value = passphrase,
             onValueChange = { passphrase = it },
-            label = { Text("Backup Passphrase (min 6 characters)") },
-            placeholder = { Text("Enter a secure passphrase") },
+            label = { Text("Backup Passphrase (min ${com.moneytracker.app.backup.BackupManager.MIN_PASSPHRASE_LENGTH} characters)") },
+            placeholder = { Text("e.g. four random words") },
+            supportingText = {
+                if (passphrase.isNotEmpty()) Text(strengthHint)
+            },
             visualTransformation = if (isPassphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
             leadingIcon = {
                 Icon(Icons.Outlined.Lock, contentDescription = null)
@@ -2741,7 +2763,7 @@ fun RestoreBackupPassphraseDialog(
     onConfirm: (passphrase: String) -> Unit,
 ) {
     val haptics = LocalAppHaptics.current
-    var passphrase by rememberSaveable { mutableStateOf("") }
+    var passphrase by remember { mutableStateOf("") }
     var isPassphraseVisible by rememberSaveable { mutableStateOf(false) }
 
     TrackerDialogScaffold(

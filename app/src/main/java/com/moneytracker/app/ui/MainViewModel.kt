@@ -704,6 +704,7 @@ class MainViewModel(
 
     fun exportBackup(context: Context, destinationUri: Uri, passphrase: String) {
         viewModelScope.launch {
+            emitMessage("Encrypting backup. This takes a few seconds…")
             runCatching {
                 val backupBytes = repository.exportEncryptedBackup(passphrase)
                 context.contentResolver.openOutputStream(destinationUri)?.use { stream ->
@@ -735,6 +736,7 @@ class MainViewModel(
 
     fun restoreBackup(context: Context, sourceUri: Uri, passphrase: String) {
         viewModelScope.launch {
+            emitMessage("Decrypting backup. This takes a few seconds…")
             runCatching {
                 val bytes = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
                     stream.readBytes()

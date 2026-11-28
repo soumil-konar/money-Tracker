@@ -14,6 +14,8 @@ import com.moneytracker.app.data.model.SubscriptionState
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -39,46 +41,79 @@ sealed class BackupRestoreResult {
 object BackupManager {
 
     private val MAGIC_BYTES = byteArrayOf('M'.code.toByte(), 'T'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
-    private const val FORMAT_VERSION: Byte = 1
+
+    /** v1: magic | 1 | salt | iv | ciphertext, fixed 10,000 PBKDF2 iterations. Read-only. */
+    private const val FORMAT_V1: Byte = 1
+
+    /**
+     * v2: magic | 2 | iterations (int32) | salt | iv | ciphertext. The whole header is bound to
+     * the ciphertext as GCM associated data, so the iteration count can't be altered.
+     */
+    private const val FORMAT_V2: Byte = 2
+
     private const val SALT_SIZE_BYTES = 16
     private const val IV_SIZE_BYTES = 12
     private const val GCM_TAG_LENGTH_BITS = 128
-    private const val PBKDF2_ITERATIONS = 10000
+    private const val GCM_TAG_BYTES = GCM_TAG_LENGTH_BITS / 8
     private const val KEY_LENGTH_BITS = 256
+    private const val LEGACY_V1_ITERATIONS = 10_000
+
+    /** OWASP 2023 guidance for PBKDF2-HMAC-SHA256. */
+    const val PBKDF2_ITERATIONS = 600_000
+
+    // Bounds accepted when reading a v2 header (guards against tampered or absurd values).
+    private const val MIN_V2_ITERATIONS = 100_000
+    private const val MAX_V2_ITERATIONS = 10_000_000
+
+    /** Minimum passphrase length for new backups. Older backups with shorter ones still restore. */
+    const val MIN_PASSPHRASE_LENGTH = 10
+
+    private fun deriveKey(passphrase: String, salt: ByteArray, iterations: Int): SecretKeySpec {
+        val chars = passphrase.toCharArray()
+        val keySpec = PBEKeySpec(chars, salt, iterations, KEY_LENGTH_BITS)
+        try {
+            val keyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            return SecretKeySpec(keyFactory.generateSecret(keySpec).encoded, "AES")
+        } finally {
+            keySpec.clearPassword()
+            chars.fill('\u0000')
+        }
+    }
 
     /**
-     * Encrypts plaintext bytes using AES-256-GCM and PBKDF2WithHmacSHA256 key derivation.
+     * Encrypts plaintext bytes (format v2) using AES-256-GCM and PBKDF2WithHmacSHA256.
+     * CPU-heavy: call from a background dispatcher.
      */
-    fun encryptData(plaintext: ByteArray, passphrase: String): ByteArray {
+    fun encryptData(plaintext: ByteArray, passphrase: String): ByteArray =
+        encryptData(plaintext, passphrase, PBKDF2_ITERATIONS)
+
+    internal fun encryptData(plaintext: ByteArray, passphrase: String, iterations: Int): ByteArray {
         val random = SecureRandom()
         val salt = ByteArray(SALT_SIZE_BYTES).also { random.nextBytes(it) }
         val iv = ByteArray(IV_SIZE_BYTES).also { random.nextBytes(it) }
 
-        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS)
-        val keyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val secretKey = SecretKeySpec(keyFactory.generateSecret(keySpec).encoded, "AES")
+        val header = ByteBuffer.allocate(MAGIC_BYTES.size + 1 + Int.SIZE_BYTES + SALT_SIZE_BYTES + IV_SIZE_BYTES)
+            .put(MAGIC_BYTES)
+            .put(FORMAT_V2)
+            .putInt(iterations)
+            .put(salt)
+            .put(iv)
+            .array()
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val gcmSpec = GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey, gcmSpec)
-
+        cipher.init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt, iterations), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        cipher.updateAAD(header)
         val ciphertext = cipher.doFinal(plaintext)
 
-        val buffer = ByteBuffer.allocate(MAGIC_BYTES.size + 1 + SALT_SIZE_BYTES + IV_SIZE_BYTES + ciphertext.size)
-        buffer.put(MAGIC_BYTES)
-        buffer.put(FORMAT_VERSION)
-        buffer.put(salt)
-        buffer.put(iv)
-        buffer.put(ciphertext)
-        return buffer.array()
+        return header + ciphertext
     }
 
     /**
-     * Decrypts ciphertext bytes using AES-256-GCM and PBKDF2WithHmacSHA256 key derivation.
+     * Decrypts a backup in format v1 or v2. CPU-heavy: call from a background dispatcher.
      */
     fun decryptData(encryptedBytes: ByteArray, passphrase: String): ByteArray {
-        val minHeaderSize = MAGIC_BYTES.size + 1 + SALT_SIZE_BYTES + IV_SIZE_BYTES
-        if (encryptedBytes.size < minHeaderSize + 16) {
+        val v1HeaderSize = MAGIC_BYTES.size + 1 + SALT_SIZE_BYTES + IV_SIZE_BYTES
+        if (encryptedBytes.size < v1HeaderSize + GCM_TAG_BYTES) {
             throw IllegalArgumentException("Corrupt backup file: size too small.")
         }
 
@@ -90,27 +125,31 @@ object BackupManager {
         }
 
         val version = buffer.get()
-        if (version != FORMAT_VERSION) {
-            throw IllegalArgumentException("Unsupported backup format version: $version.")
+        val iterations = when (version) {
+            FORMAT_V1 -> LEGACY_V1_ITERATIONS
+            FORMAT_V2 -> {
+                if (encryptedBytes.size < v1HeaderSize + Int.SIZE_BYTES + GCM_TAG_BYTES) {
+                    throw IllegalArgumentException("Corrupt backup file: size too small.")
+                }
+                buffer.getInt().also {
+                    if (it !in MIN_V2_ITERATIONS..MAX_V2_ITERATIONS) {
+                        throw IllegalArgumentException("Corrupt backup file: invalid key derivation settings.")
+                    }
+                }
+            }
+            else -> throw IllegalArgumentException("Unsupported backup format version: $version.")
         }
 
-        val salt = ByteArray(SALT_SIZE_BYTES)
-        buffer.get(salt)
-
-        val iv = ByteArray(IV_SIZE_BYTES)
-        buffer.get(iv)
-
-        val ciphertext = ByteArray(buffer.remaining())
-        buffer.get(ciphertext)
-
-        val keySpec = PBEKeySpec(passphrase.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS)
-        val keyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val secretKey = SecretKeySpec(keyFactory.generateSecret(keySpec).encoded, "AES")
+        val salt = ByteArray(SALT_SIZE_BYTES).also { buffer.get(it) }
+        val iv = ByteArray(IV_SIZE_BYTES).also { buffer.get(it) }
+        val headerSize = buffer.position()
+        val ciphertext = ByteArray(buffer.remaining()).also { buffer.get(it) }
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val gcmSpec = GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec)
-
+        cipher.init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt, iterations), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        if (version == FORMAT_V2) {
+            cipher.updateAAD(encryptedBytes, 0, headerSize)
+        }
         return cipher.doFinal(ciphertext)
     }
 
@@ -211,7 +250,8 @@ object BackupManager {
         rootJson.put("subscriptions", subsArray)
 
         val plaintextBytes = rootJson.toString().toByteArray(Charsets.UTF_8)
-        return encryptData(plaintextBytes, passphrase)
+        // Key derivation takes ~1s on purpose; keep it off the main thread.
+        return withContext(Dispatchers.Default) { encryptData(plaintextBytes, passphrase) }
     }
 
     /**
@@ -226,7 +266,7 @@ object BackupManager {
         subscriptionDao: com.moneytracker.app.data.db.SubscriptionDao,
     ): BackupRestoreResult {
         val decryptedBytes = try {
-            decryptData(backupBytes, passphrase)
+            withContext(Dispatchers.Default) { decryptData(backupBytes, passphrase) }
         } catch (e: GeneralSecurityException) {
             return BackupRestoreResult.Error("Incorrect passphrase or corrupted backup payload.")
         } catch (e: Exception) {

@@ -24,7 +24,12 @@ class BackupEncryptionTest {
         assertEquals('T'.code.toByte(), encryptedBytes[1])
         assertEquals('B'.code.toByte(), encryptedBytes[2])
         assertEquals('K'.code.toByte(), encryptedBytes[3])
-        assertEquals(1.toByte(), encryptedBytes[4]) // format version 1
+        assertEquals(2.toByte(), encryptedBytes[4]) // format version 2
+        // Iteration count is stored big-endian right after the version byte.
+        assertEquals(
+            BackupManager.PBKDF2_ITERATIONS,
+            java.nio.ByteBuffer.wrap(encryptedBytes, 5, 4).int,
+        )
 
         val decryptedBytes = BackupManager.decryptData(encryptedBytes, passphrase)
         assertArrayEquals(plaintextBytes, decryptedBytes)
@@ -67,6 +72,57 @@ class BackupEncryptionTest {
             BackupManager.decryptData(invalidMagic, "Password")
         }
         assertTrue(ex.message!!.contains("header magic mismatch"))
+    }
+
+    @Test
+    fun `legacy v1 backups still decrypt`() {
+        val plaintext = "Legacy ledger".toByteArray(Charsets.UTF_8)
+        val passphrase = "oldpass"
+        val v1 = buildLegacyV1Backup(plaintext, passphrase)
+
+        assertArrayEquals(plaintext, BackupManager.decryptData(v1, passphrase))
+    }
+
+    @Test
+    fun `changing the stored iteration count breaks authentication`() {
+        val plaintext = "Sensitive financial records".toByteArray(Charsets.UTF_8)
+        val encrypted = BackupManager.encryptData(plaintext, "CorrectPassword", 100_000)
+
+        // Rewrite iterations 100,000 -> 100,001 (still inside the accepted range).
+        val tampered = encrypted.clone()
+        java.nio.ByteBuffer.wrap(tampered, 5, 4).putInt(100_001)
+
+        assertThrows(GeneralSecurityException::class.java) {
+            BackupManager.decryptData(tampered, "CorrectPassword")
+        }
+    }
+
+    @Test
+    fun `out of range iteration count is rejected before key derivation`() {
+        val encrypted = BackupManager.encryptData("x".toByteArray(), "CorrectPassword", 100_000)
+        val tampered = encrypted.clone()
+        java.nio.ByteBuffer.wrap(tampered, 5, 4).putInt(1)
+
+        val ex = assertThrows(IllegalArgumentException::class.java) {
+            BackupManager.decryptData(tampered, "CorrectPassword")
+        }
+        assertTrue(ex.message!!.contains("key derivation"))
+    }
+
+    /** Builds a backup exactly as format v1 did: magic | 1 | salt | iv | ciphertext, 10,000 iterations. */
+    private fun buildLegacyV1Backup(plaintext: ByteArray, passphrase: String): ByteArray {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val keySpec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 10_000, 256)
+        val key = javax.crypto.spec.SecretKeySpec(
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(keySpec).encoded,
+            "AES",
+        )
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+        val ciphertext = cipher.doFinal(plaintext)
+        return byteArrayOf('M'.code.toByte(), 'T'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte(), 1) +
+            salt + iv + ciphertext
     }
 
     @Test
