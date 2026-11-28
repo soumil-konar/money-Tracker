@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,9 +25,10 @@ android {
     // Release signing comes from a gitignored keystore.properties in the repo root, or from
     // environment variables in CI. Without either, release builds are left unsigned rather
     // than falling back to the public debug key.
-    val keystoreProps = java.util.Properties().apply {
-        val file = rootProject.file("keystore.properties")
-        if (file.exists()) file.inputStream().use { load(it) }
+    val keystoreProps = Properties()
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { stream -> keystoreProps.load(stream) }
     }
     fun signingValue(propKey: String, envKey: String): String? =
         (keystoreProps.getProperty(propKey) ?: System.getenv(envKey))?.takeIf { it.isNotBlank() }
