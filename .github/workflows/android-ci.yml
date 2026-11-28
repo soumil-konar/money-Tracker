@@ -79,10 +79,10 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
           done
 
-      # Lint reports only for now. Once a lint-baseline.xml is generated from these
-      # reports, lint will be switched to fail the build on new issues.
-      - name: Lint (report only)
-        continue-on-error: true
+      # Report-only until app/lint-baseline.xml exists (run the 'Lint Baseline' workflow). From then
+      # on this step fails the build on any new lint error that is not in the baseline.
+      - name: Lint
+        continue-on-error: ${{ hashFiles('app/lint-baseline.xml') == '' }}
         run: ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint.log
         shell: bash
 

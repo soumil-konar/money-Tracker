@@ -1,0 +1,69 @@
+name: Lint Baseline
+
+# Manual run: records every lint issue that exists today in app/lint-baseline.xml and commits it
+# to main. After that, the CI lint step fails only on NEW errors. Run it again after fixing a
+# batch of old issues, to shrink the baseline.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Deleting the file first means lint runs in report-only mode and writes a fresh baseline.
+      - name: Generate the baseline
+        run: |
+          rm -f app/lint-baseline.xml
+          ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint-baseline.log
+        shell: bash
+
+      - name: Summarise
+        run: |
+          if [ ! -f app/lint-baseline.xml ]; then
+            echo "::error title=Lint baseline::no baseline file was produced"
+            exit 1
+          fi
+          total=$(grep -c '<issue' app/lint-baseline.xml || true)
+          errors=$(grep -c 'severity="Error"' app/lint-baseline.xml || true)
+          echo "::notice title=Lint baseline::$total issues recorded ($errors errors)"
+          echo "### Lint baseline: $total issues recorded ($errors errors)" >> "$GITHUB_STEP_SUMMARY"
+          grep -o 'id="[A-Za-z0-9]*"' app/lint-baseline.xml | sort | uniq -c | sort -rn | head -n 15 >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Show Gradle errors as annotations
+        if: failure()
+        run: bash .github/scripts/annotate-gradle-errors.sh gradle-lint-baseline.log
+
+      - name: Commit the baseline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/lint-baseline.xml
+          if git diff --cached --quiet; then
+            echo "Baseline unchanged."
+          else
+            git commit -m "chore: record the current lint issues as a baseline"
+            git push
+          fi

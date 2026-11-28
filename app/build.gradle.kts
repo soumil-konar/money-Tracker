@@ -102,7 +102,10 @@ android {
     }
 
     lint {
-        abortOnError = false
+        // Known issues live in lint-baseline.xml (created by the "Lint Baseline" workflow). Once that
+        // file exists, lint fails the build on any NEW error; until then it only reports.
+        baseline = file("lint-baseline.xml")
+        abortOnError = file("lint-baseline.xml").exists()
         checkReleaseBuilds = false
     }
 }
