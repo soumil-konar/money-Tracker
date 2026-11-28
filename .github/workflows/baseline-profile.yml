@@ -1,7 +1,7 @@
 name: Baseline Profile
 
-# Manual run: generates the Baseline Profile on a Gradle Managed Device (emulator) and
-# uploads it, plus the startup benchmark results. Commit the generated profile file.
+# Manual run: generates the Baseline Profile on a Gradle Managed Device (emulator), commits it
+# to main, and reports cold-start times with and without it.
 on:
   workflow_dispatch:
     inputs:
@@ -9,9 +9,14 @@ on:
         description: "Also run the cold-start benchmark (with vs without profile)"
         type: boolean
         default: true
+      commit_profile:
+        description: "Commit the generated profile to main"
+        type: boolean
+        default: true
 
+# contents: write lets the last step push the generated profile back to the repository.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   generate:
@@ -52,6 +57,8 @@ jobs:
           :app:generateBaselineProfile
           -Pmt.debugSignRelease=true
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          2>&1 | tee gradle-profile.log
+        shell: bash
 
       - name: Startup benchmark
         if: ${{ inputs.run_benchmark }}
@@ -62,6 +69,29 @@ jobs:
           -Pmt.debugSignRelease=true
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.class=com.moneytracker.app.baselineprofile.StartupBenchmark
+          2>&1 | tee gradle-benchmark.log
+        shell: bash
+
+      # Cold start time to initial display (TTID), without vs with the profile.
+      - name: Report benchmark results
+        if: ${{ always() && inputs.run_benchmark }}
+        run: |
+          files=$(find baselineprofile/build -name '*benchmarkData.json' 2>/dev/null)
+          if [ -z "$files" ]; then
+            echo "::warning title=Startup benchmark::no benchmark results were produced"
+            exit 0
+          fi
+          out=$(for f in $files; do
+            jq -r '.benchmarks[] | "\(.name): median \(.metrics.timeToInitialDisplayMs.median) ms (min \(.metrics.timeToInitialDisplayMs.minimum), max \(.metrics.timeToInitialDisplayMs.maximum))"' "$f"
+          done)
+          echo "$out"
+          { echo "### Cold start (time to initial display)"; echo; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          msg=${out//$'\n'/'%0A'}
+          echo "::notice title=Cold start (TTID)::${msg}"
+
+      - name: Show Gradle errors as annotations
+        if: failure()
+        run: bash .github/scripts/annotate-gradle-errors.sh gradle-profile.log gradle-benchmark.log
 
       - name: Upload Baseline Profile
         uses: actions/upload-artifact@v4
@@ -75,5 +105,23 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: startup-benchmark
-          path: baselineprofile/build/outputs/
+          path: |
+            baselineprofile/build/outputs/
+            gradle-*.log
           if-no-files-found: ignore
+
+      # Pushes the profile to main so it ships in the next release build. Skipped on other branches.
+      - name: Commit the generated profile
+        if: ${{ inputs.commit_profile && github.ref == 'refs/heads/main' }}
+        run: |
+          dirs=$(find app/src -type d -path '*/generated/baselineProfiles')
+          if [ -z "$dirs" ]; then echo "No generated profile found"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $dirs
+          if git diff --cached --quiet; then
+            echo "Profile unchanged, nothing to commit."
+          else
+            git commit -m "perf: add generated Baseline Profile"
+            git push
+          fi
