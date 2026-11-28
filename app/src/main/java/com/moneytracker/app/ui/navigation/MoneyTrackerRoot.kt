@@ -107,6 +107,7 @@ import com.moneytracker.app.ui.components.DeleteAccountDialog
 import com.moneytracker.app.ui.components.DeleteTransactionDialog
 import com.moneytracker.app.ui.components.ExportBackupPassphraseDialog
 import com.moneytracker.app.ui.components.RestoreBackupPassphraseDialog
+import com.moneytracker.app.ui.components.TransactionDetailSheet
 import com.moneytracker.app.ui.components.TrueUpBalanceDialog
 import com.moneytracker.app.ui.components.UserNamePromptDialog
 import com.moneytracker.app.ui.screen.BudgetHistoryScreen
@@ -216,6 +217,23 @@ fun MoneyTrackerRoot(
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var pendingDeleteAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var transactionDialogKey by remember { mutableStateOf(0) }
+    // Tapping a transaction opens its detail sheet first; Edit from there opens the editor.
+    var detailTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
+    var detailAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+
+    fun openTransactionEditor(transaction: TransactionRecord, bounds: Rect?) {
+        transactionAnchorBounds = bounds
+        lastOpenedWasEditing = true
+        activeEditingTransaction = transaction
+        showAddTransactionDialog = false
+        editingTransaction = transaction
+        transactionDialogKey += 1
+    }
+
+    fun openTransactionDetail(transaction: TransactionRecord, bounds: Rect?) {
+        detailAnchorBounds = bounds
+        detailTransaction = transaction
+    }
 
     LaunchedEffect(initialOpenAddTransaction) {
         if (initialOpenAddTransaction) {
@@ -405,14 +423,7 @@ fun MoneyTrackerRoot(
                                     },
                                     onAccountClick = { viewingBalanceProofAccount = it },
                                     onNavigateToReview = { showReviewInbox = true },
-                                    onEditTransaction = { transaction, bounds ->
-                                        transactionAnchorBounds = bounds
-                                        lastOpenedWasEditing = true
-                                        activeEditingTransaction = transaction
-                                        showAddTransactionDialog = false
-                                        editingTransaction = transaction
-                                        transactionDialogKey += 1
-                                    },
+                                    onEditTransaction = { transaction, bounds -> openTransactionDetail(transaction, bounds) },
                                 )
                                 1 -> TransactionsScreen(
                                     filter = filter,
@@ -436,14 +447,7 @@ fun MoneyTrackerRoot(
                                     onApproveReview = viewModel::approveReview,
                                     onAnalyzeWithAi = viewModel::enrichTransactionWithAi,
                                     isAiAnalyzing = isAiAnalyzing,
-                                    onEditTransaction = { transaction, bounds ->
-                                        transactionAnchorBounds = bounds
-                                        lastOpenedWasEditing = true
-                                        activeEditingTransaction = transaction
-                                        showAddTransactionDialog = false
-                                        editingTransaction = transaction
-                                        transactionDialogKey += 1
-                                    },
+                                    onEditTransaction = { transaction, bounds -> openTransactionDetail(transaction, bounds) },
                                     onDeleteTransaction = { transaction ->
                                         pendingDeleteTransaction = transaction
                                     },
@@ -612,14 +616,7 @@ fun MoneyTrackerRoot(
                             onBack = {
                                 navController.popBackStack()
                             },
-                            onEditTransaction = { transaction, bounds ->
-                                transactionAnchorBounds = bounds
-                                lastOpenedWasEditing = true
-                                activeEditingTransaction = transaction
-                                showAddTransactionDialog = false
-                                editingTransaction = transaction
-                                transactionDialogKey += 1
-                            },
+                            onEditTransaction = { transaction, bounds -> openTransactionDetail(transaction, bounds) },
                         )
                     }
                 }
@@ -1113,6 +1110,24 @@ fun MoneyTrackerRoot(
         )
     }
 
+    detailTransaction?.let { tapped ->
+        // Prefer the live row so category changes made from the sheet show up immediately.
+        val current = transactions.firstOrNull { it.id == tapped.id } ?: tapped
+        TransactionDetailSheet(
+            transaction = current,
+            onEdit = {
+                detailTransaction = null
+                openTransactionEditor(current, detailAnchorBounds)
+            },
+            onApplyCategoryToMerchant = { viewModel.applyCategoryToMerchant(current) },
+            onKeepReview = {
+                viewModel.keepReviewTransaction(current.id)
+                detailTransaction = null
+            },
+            onClose = { detailTransaction = null },
+        )
+    }
+
     if (showReviewInbox) {
         ReviewInboxSheet(
             transactions = reviewTransactions,
@@ -1120,12 +1135,7 @@ fun MoneyTrackerRoot(
             onDismissTransaction = viewModel::dismissReviewTransaction,
             onEdit = { transaction ->
                 showReviewInbox = false
-                transactionAnchorBounds = null
-                lastOpenedWasEditing = true
-                activeEditingTransaction = transaction
-                showAddTransactionDialog = false
-                editingTransaction = transaction
-                transactionDialogKey += 1
+                openTransactionEditor(transaction, null)
             },
             onClose = { showReviewInbox = false },
         )

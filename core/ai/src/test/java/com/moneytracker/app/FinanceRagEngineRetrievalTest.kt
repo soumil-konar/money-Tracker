@@ -214,6 +214,7 @@ class FakeTransactionDao : TransactionDao {
     override suspend fun updateStatus(transactionId: Long, status: String) {}
     override suspend fun updateBudgetInclusion(transactionId: Long, countsTowardBudget: Boolean) {}
     override suspend fun deleteById(transactionId: Long) {}
+    override suspend fun updateCategoryForMerchant(merchant: String, category: TransactionCategory): Int = 0
     override suspend fun update(transaction: TransactionEntity) {}
     override suspend fun getById(transactionId: Long): TransactionEntity? = null
     override suspend fun getRecentPostedTransactions(limit: Int): List<TransactionRecord> = allRecords.take(limit)

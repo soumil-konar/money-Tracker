@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.SkipQueryVerification
 import androidx.room.Update
+import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import kotlinx.coroutines.flow.Flow
 
@@ -140,6 +141,15 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET countsTowardBudget = :countsTowardBudget WHERE id = :transactionId")
     suspend fun updateBudgetInclusion(transactionId: Long, countsTowardBudget: Boolean)
+
+    /** Re-categorises every transaction from [merchant] (case-insensitive). Returns rows changed. */
+    @Query(
+        """
+        UPDATE transactions SET category = :category
+        WHERE merchant = :merchant COLLATE NOCASE AND category != :category
+        """,
+    )
+    suspend fun updateCategoryForMerchant(merchant: String, category: TransactionCategory): Int
 
     @Query("DELETE FROM transactions WHERE id = :transactionId")
     suspend fun deleteById(transactionId: Long)

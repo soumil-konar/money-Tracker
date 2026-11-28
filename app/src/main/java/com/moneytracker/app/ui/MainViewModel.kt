@@ -832,6 +832,22 @@ class MainViewModel(
         }
     }
 
+    fun applyCategoryToMerchant(transaction: TransactionRecord) {
+        viewModelScope.launch {
+            runCatching { repository.applyCategoryToMerchant(transaction.merchant, transaction.category) }
+                .onSuccess { changed ->
+                    emitMessage(
+                        when (changed) {
+                            0 -> "All ${transaction.merchant} transactions are already ${transaction.category.label}."
+                            1 -> "1 more ${transaction.merchant} transaction set to ${transaction.category.label}."
+                            else -> "$changed more ${transaction.merchant} transactions set to ${transaction.category.label}."
+                        },
+                    )
+                }
+                .onFailure { emitMessage("Could not update the category.") }
+        }
+    }
+
     /** Auto-captured transactions waiting for the user to keep or dismiss them. */
     val reviewTransactions: StateFlow<List<TransactionRecord>> = repository.transactions
         .map { all -> all.filter { it.status == TransactionStatus.REVIEW } }

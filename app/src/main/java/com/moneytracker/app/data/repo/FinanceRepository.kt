@@ -631,6 +631,10 @@ class FinanceRepository(
         targetAccountId?.let { reconcileSingleAccount(it) }
     }
 
+    /** Gives every transaction from [merchant] the same [category]. Returns how many changed. */
+    suspend fun applyCategoryToMerchant(merchant: String, category: TransactionCategory): Int =
+        transactionDao.updateCategoryForMerchant(merchant.trim(), category)
+
     /** Deletes a transaction and returns the removed row so the user can undo it. */
     suspend fun removeTransactionForUndo(transactionId: Long): TransactionEntity? {
         val existing = transactionDao.getById(transactionId) ?: return null
