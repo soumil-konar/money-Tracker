@@ -26,7 +26,14 @@ class SetupPreferences(
         preferences.edit().putBoolean(KEY_LEGACY_PURGE_COMPLETE, true).apply()
     }
 
+    fun lastLedgerMaintenanceMillis(): Long = preferences.getLong(KEY_LAST_LEDGER_MAINTENANCE, 0L)
+
+    fun markLedgerMaintenanceRun(timestampMillis: Long) {
+        preferences.edit().putLong(KEY_LAST_LEDGER_MAINTENANCE, timestampMillis).apply()
+    }
+
     companion object {
+        private const val KEY_LAST_LEDGER_MAINTENANCE = "last_ledger_maintenance_millis"
         private const val PREFS_NAME = "money_tracker_preferences"
         private const val KEY_INITIAL_SETUP_COMPLETE = "initial_setup_complete"
         private const val KEY_LEGACY_PURGE_COMPLETE = "legacy_promo_purge_complete"

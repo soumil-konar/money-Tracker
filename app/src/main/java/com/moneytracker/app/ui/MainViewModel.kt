@@ -409,11 +409,6 @@ class MainViewModel(
             initialValue = emptyList(),
         )
 
-    init {
-        viewModelScope.launch {
-            ingestTransactionUseCase.deduplicateTransactions()
-        }
-    }
 
     fun setFilter(filter: TransactionFilter) {
         selectedFilter.value = filter

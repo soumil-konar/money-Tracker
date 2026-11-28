@@ -2,10 +2,10 @@ package com.moneytracker.app
 
 import android.app.Application
 import android.util.Log
-import com.moneytracker.app.data.repo.FinanceRepository
 import com.moneytracker.app.di.appModules
 import com.moneytracker.app.notification.AppNotificationManager
 import com.moneytracker.app.worker.InsightsScheduler
+import com.moneytracker.app.worker.LedgerMaintenanceWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,10 +46,10 @@ class MoneyTrackerApp : Application() {
             }
 
             try {
-                val repository: FinanceRepository = get()
-                repository.bootstrap()
+                // Deferred and throttled; no database scan during cold start.
+                LedgerMaintenanceWorker.scheduleIfDue(this@MoneyTrackerApp, get())
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to bootstrap finance repository", e)
+                Log.e(TAG, "Failed to schedule ledger maintenance", e)
             }
         }
     }

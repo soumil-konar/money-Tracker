@@ -34,6 +34,7 @@ import com.moneytracker.app.widget.BalanceWidgetProvider
 import com.moneytracker.app.widget.BudgetWidgetProvider
 import com.moneytracker.app.worker.DailyInsightsWorker
 import com.moneytracker.app.worker.EmailSyncWorker
+import com.moneytracker.app.worker.LedgerMaintenanceWorker
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.androidx.workmanager.dsl.worker
@@ -193,6 +194,14 @@ val workerModule = module {
             repository = get(),
             notificationManager = get(),
             generateSpendingInsightsUseCase = get(),
+        )
+    }
+    worker { (workerParams: WorkerParameters) ->
+        LedgerMaintenanceWorker(
+            appContext = androidContext(),
+            params = workerParams,
+            repository = get(),
+            setupPreferences = get(),
         )
     }
     worker { (workerParams: WorkerParameters) ->
