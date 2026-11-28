@@ -29,7 +29,7 @@
             android:letterSpacing="0.06"
             android:text="BUDGET GAUGE"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <!-- Refresh Button -->
@@ -68,7 +68,7 @@
         android:paddingVertical="3dp"
         android:text="SAFE SPEND"
         android:textColor="@color/widget_status_safe_text"
-        android:textSize="9sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <!-- Safe Daily Spend Amount & Days Left -->

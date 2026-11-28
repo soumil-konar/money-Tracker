@@ -23,35 +23,33 @@ class AppNotificationManager(private val context: Context) {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val dailyInsights = NotificationChannel(
-                CHANNEL_DAILY_INSIGHTS,
-                "Daily Insights",
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = "Daily recap of spending, transaction totals, and safe daily buffer."
-            }
-
-            val budgetAlerts = NotificationChannel(
-                CHANNEL_BUDGET_ALERTS,
-                "Budget & Bill Alerts",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "Urgent notifications for approaching budget limits and upcoming bill due dates."
-            }
-
-            val transactions = NotificationChannel(
-                CHANNEL_TRANSACTIONS,
-                "Transaction Alerts",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Transactional activity and automated capture notices."
-            }
-
-            notificationManager.createNotificationChannels(
-                listOf(dailyInsights, budgetAlerts, transactions),
-            )
+        val dailyInsights = NotificationChannel(
+            CHANNEL_DAILY_INSIGHTS,
+            "Daily Insights",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Daily recap of spending, transaction totals, and safe daily buffer."
         }
+
+        val budgetAlerts = NotificationChannel(
+            CHANNEL_BUDGET_ALERTS,
+            "Budget & Bill Alerts",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Urgent notifications for approaching budget limits and upcoming bill due dates."
+        }
+
+        val transactions = NotificationChannel(
+            CHANNEL_TRANSACTIONS,
+            "Transaction Alerts",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Transactional activity and automated capture notices."
+        }
+
+        notificationManager.createNotificationChannels(
+            listOf(dailyInsights, budgetAlerts, transactions),
+        )
     }
 
     fun hasNotificationPermission(): Boolean {

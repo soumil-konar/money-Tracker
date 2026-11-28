@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.navigation
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -214,7 +215,7 @@ fun MoneyTrackerRoot(
     var showAddTransactionDialog by remember { mutableStateOf(false) }
     var showAddSubscriptionDialog by remember { mutableStateOf(false) }
 
-    var chartReloadKey by remember { mutableStateOf(0) }
+    var chartReloadKey by remember { mutableIntStateOf(0) }
     var transactionAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var lastOpenedWasEditing by remember { mutableStateOf(false) }
     var activeEditingTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
@@ -222,7 +223,7 @@ fun MoneyTrackerRoot(
     var editingTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var pendingDeleteAccount by remember { mutableStateOf<AccountEntity?>(null) }
-    var transactionDialogKey by remember { mutableStateOf(0) }
+    var transactionDialogKey by remember { mutableIntStateOf(0) }
     // Tapping a transaction opens its detail sheet first; Edit from there opens the editor.
     var detailTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var detailAnchorBounds by remember { mutableStateOf<Rect?>(null) }
@@ -255,7 +256,7 @@ fun MoneyTrackerRoot(
 
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var accountDialogDraft by remember { mutableStateOf<AccountDraft?>(null) }
-    var accountDialogKey by remember { mutableStateOf(0) }
+    var accountDialogKey by remember { mutableIntStateOf(0) }
     var viewingBalanceProofAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var viewingTrueUpAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showExportPassphraseDialog by remember { mutableStateOf(false) }

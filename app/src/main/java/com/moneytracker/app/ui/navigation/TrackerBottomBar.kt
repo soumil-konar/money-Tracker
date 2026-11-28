@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.navigation
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -215,7 +216,7 @@ fun TrackerBottomBar(
 
             Box(
                 modifier = Modifier
-                    .offset(x = tabWidth * animatedIndex)
+                    .offset { IntOffset((tabWidth * animatedIndex).roundToPx(), 0) }
                     .width(tabWidth)
                     .height(52.dp)
                     .clip(indicatorShape)

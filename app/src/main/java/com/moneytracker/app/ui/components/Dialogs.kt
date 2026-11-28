@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.components
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -2919,7 +2920,7 @@ fun MonthPickerDialog(
     availableMonths: List<String> = emptyList(),
 ) {
     val haptics = LocalAppHaptics.current
-    var viewingYear by remember(selectedYearMonth) { mutableStateOf(selectedYearMonth.year) }
+    var viewingYear by remember(selectedYearMonth) { mutableIntStateOf(selectedYearMonth.year) }
     val currentRealMonth = remember { YearMonth.now() }
 
     AlertDialog(

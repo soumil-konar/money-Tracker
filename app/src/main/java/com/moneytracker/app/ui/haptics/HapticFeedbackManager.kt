@@ -151,7 +151,7 @@ class HapticFeedbackManager(
         if (!isHapticsAllowed()) return
         val vib = vibrator ?: return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib.hasAmplitudeControl()) {
+            if (vib.hasAmplitudeControl()) {
                 val amp1 = scaleAmplitude(if (isOn) 50 else 110)
                 val amp2 = scaleAmplitude(if (isOn) 140 else 40)
                 val timings = longArrayOf(0, 12, 25, 16)
@@ -189,7 +189,7 @@ class HapticFeedbackManager(
         if (!isHapticsAllowed()) return
         val vib = vibrator ?: return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib.hasAmplitudeControl()) {
+            if (vib.hasAmplitudeControl()) {
                 // Distinct thud / rejection pulse
                 val timings = longArrayOf(0, 30, 25, 45)
                 val amplitudes = intArrayOf(0, scaleAmplitude(150), 0, scaleAmplitude(230))
@@ -239,7 +239,7 @@ class HapticFeedbackManager(
                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, scale, 12)
                     .compose()
                 playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib.hasAmplitudeControl()) {
+            } else if (vib.hasAmplitudeControl()) {
                 val amp1 = scaleAmplitude(75)
                 val amp2 = scaleAmplitude(170)
                 val timings = longArrayOf(0, 8, 14, 14)
