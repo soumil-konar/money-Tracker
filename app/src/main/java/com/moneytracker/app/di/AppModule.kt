@@ -30,7 +30,6 @@ import com.moneytracker.app.parser.SmsParser
 import com.moneytracker.app.ui.MainViewModel
 import com.moneytracker.app.ui.haptics.HapticFeedbackManager
 import com.moneytracker.app.ui.review.ReviewPromptManager
-import com.moneytracker.app.widget.BudgetWidgetProvider
 import com.moneytracker.app.worker.DailyInsightsWorker
 import com.moneytracker.app.worker.EmailSyncWorker
 import com.moneytracker.app.worker.LedgerMaintenanceWorker
@@ -90,8 +89,7 @@ val useCaseModule = module {
             transactionDao = get(),
             accountDao = get(),
             onWidgetUpdate = {
-                com.moneytracker.app.widget.SafeSpendGlanceWidget.updateAllWidgets(androidContext())
-                BudgetWidgetProvider.updateAllWidgets(androidContext())
+                com.moneytracker.app.widget.WidgetRefresher.requestRefresh(androidContext())
             },
         )
     }

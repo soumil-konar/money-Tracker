@@ -246,7 +246,7 @@ fun SpendingAssistantDialog(
                 contentPadding = PaddingValues(vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(PROMPT_SUGGESTIONS) { suggestion ->
+                items(PROMPT_SUGGESTIONS, key = { it.label }) { suggestion ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
@@ -459,7 +459,7 @@ fun ChatMessageItem(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp),
                 ) {
-                    items(message.citedTransactions) { tx ->
+                    items(message.citedTransactions, key = { it.id }) { tx ->
                         CitedTransactionCard(transaction = tx)
                     }
                 }

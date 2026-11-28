@@ -295,7 +295,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        items(dashboard.accounts) { account ->
+                        items(dashboard.accounts, key = { it.id }, contentType = { "account" }) { account ->
                             AccountBalanceCard(
                                 account = account,
                                 onClick = {
@@ -509,7 +509,7 @@ fun HomeScreen(
             }
             items(
                 items = state.recentTransactions,
-                key = { it.id },
+                key = { it.id }, contentType = { "transaction" },
             ) { transaction ->
                 RecentTransactionItem(
                     transaction = transaction,

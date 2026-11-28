@@ -147,10 +147,7 @@ class FinanceRepository(
 ) {
 
     private fun notifyWidgetUpdate() {
-        context?.let {
-            com.moneytracker.app.widget.SafeSpendGlanceWidget.updateAllWidgets(it)
-            com.moneytracker.app.widget.BudgetWidgetProvider.updateAllWidgets(it)
-        }
+        context?.let { com.moneytracker.app.widget.WidgetRefresher.requestRefresh(it) }
     }
 
     val userName: StateFlow<String> = userPreferences?.userName ?: MutableStateFlow("")
