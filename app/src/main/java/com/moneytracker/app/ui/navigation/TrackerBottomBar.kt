@@ -333,7 +333,6 @@ private fun DockTabItem(
                 text = destination.label,
                 color = contentColor,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.1.sp,
                 ),

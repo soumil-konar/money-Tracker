@@ -157,21 +157,15 @@ fun BudgetGauge(
                 if (remaining >= 0.0) {
                     Text(
                         text = "${remaining.asCurrency()} left",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                     )
                 } else {
                     Text(
                         text = "${(-remaining).asCurrency()} over budget",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color(0xFFEF4444),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
                     )
                 }

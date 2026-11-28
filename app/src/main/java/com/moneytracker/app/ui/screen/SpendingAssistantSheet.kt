@@ -503,7 +503,7 @@ private fun parseMarkdownToAnnotated(
                 val headerTitle = headerMatch.groupValues[1]
                 val headerRest = headerMatch.groupValues[2]
 
-                pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accentColor, fontSize = 14.sp))
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accentColor))
                 append(headerTitle)
                 append(":")
                 pop()

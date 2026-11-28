@@ -885,7 +885,7 @@ private fun DynamicContextualNudgesBanner(
                         ) {
                             Text(
                                 text = "✨ ${activeNudge.acceleratorBadge}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
