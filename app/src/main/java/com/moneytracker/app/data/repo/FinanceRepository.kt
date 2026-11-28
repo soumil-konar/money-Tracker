@@ -149,7 +149,6 @@ class FinanceRepository(
     private fun notifyWidgetUpdate() {
         context?.let {
             com.moneytracker.app.widget.SafeSpendGlanceWidget.updateAllWidgets(it)
-            com.moneytracker.app.widget.BalanceWidgetProvider.updateAllWidgets(it)
             com.moneytracker.app.widget.BudgetWidgetProvider.updateAllWidgets(it)
         }
     }

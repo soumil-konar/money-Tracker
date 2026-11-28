@@ -160,8 +160,8 @@ class BudgetWidgetProvider : AppWidgetProvider() {
 
             // Quick Add Transaction click
             val addTxIntent = Intent(context, MainActivity::class.java).apply {
-                action = BalanceWidgetProvider.ACTION_ADD_TRANSACTION
-                putExtra(BalanceWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION, true)
+                action = WidgetIntents.ACTION_ADD_TRANSACTION
+                putExtra(WidgetIntents.EXTRA_OPEN_ADD_TRANSACTION, true)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val addTxPendingIntent = PendingIntent.getActivity(

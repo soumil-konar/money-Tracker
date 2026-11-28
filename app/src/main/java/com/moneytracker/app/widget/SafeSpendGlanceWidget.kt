@@ -72,8 +72,8 @@ class SafeSpendGlanceWidget : GlanceAppWidget() {
     }
 
     companion object {
-        const val ACTION_ADD_TRANSACTION = "com.moneytracker.app.action.ADD_TRANSACTION"
-        const val EXTRA_OPEN_ADD_TRANSACTION = "extra_open_add_transaction"
+        const val ACTION_ADD_TRANSACTION = WidgetIntents.ACTION_ADD_TRANSACTION
+        const val EXTRA_OPEN_ADD_TRANSACTION = WidgetIntents.EXTRA_OPEN_ADD_TRANSACTION
 
         fun updateAllWidgets(context: Context) {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

@@ -31,7 +31,7 @@ import com.moneytracker.app.ui.security.AppLockScreen
 import com.moneytracker.app.ui.security.BiometricAuthHelper
 import com.moneytracker.app.data.local.BiometricLockTimeout
 import com.moneytracker.app.ui.theme.MoneyTrackerTheme
-import com.moneytracker.app.widget.BalanceWidgetProvider
+import com.moneytracker.app.widget.WidgetIntents
 
 import com.moneytracker.app.notification.AppNotificationManager
 
@@ -45,7 +45,7 @@ class MainActivity : FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         openAddTransactionOnLaunch = intent?.getBooleanExtra(
-            BalanceWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION,
+            WidgetIntents.EXTRA_OPEN_ADD_TRANSACTION,
             false,
         ) ?: false
         deepLinkDestination = intent?.getStringExtra(AppNotificationManager.EXTRA_DESTINATION)
@@ -188,7 +188,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(BalanceWidgetProvider.EXTRA_OPEN_ADD_TRANSACTION, false)) {
+        if (intent.getBooleanExtra(WidgetIntents.EXTRA_OPEN_ADD_TRANSACTION, false)) {
             openAddTransactionOnLaunch = true
         }
         intent.getStringExtra(AppNotificationManager.EXTRA_DESTINATION)?.let {
