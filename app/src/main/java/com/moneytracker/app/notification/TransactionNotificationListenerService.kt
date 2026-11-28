@@ -54,7 +54,7 @@ class TransactionNotificationListenerService : NotificationListenerService() {
                     )
                 }
             } catch (t: Throwable) {
-                Log.e(TAG, "Error processing incoming notification from $packageName", t)
+                Log.e(TAG, "Error processing incoming notification", t)
             }
         }
     }

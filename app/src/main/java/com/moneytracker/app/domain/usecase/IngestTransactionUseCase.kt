@@ -110,14 +110,14 @@ class IngestTransactionUseCase(
         // Check user-configured dynamic exclusion filter immediately
         val matchedExclusion = exclusionPreferences.findMatchedKeyword(title, text, subText)
         if (matchedExclusion != null) {
-            Log.i("IngestTxUseCase", "Notification from $packageName skipped: matched exclusion keyword '$matchedExclusion'")
+            Log.i("IngestTxUseCase", "Notification skipped: matched an exclusion keyword")
             return false
         }
 
         // Check dynamic promotional & marketing suppression filter
         val promotionalReason = PromotionalDetector.findPromotionalReason(title, text, subText)
         if (promotionalReason != null) {
-            Log.i("IngestTxUseCase", "Notification from $packageName skipped: detected promotional/marketing content ($promotionalReason)")
+            Log.i("IngestTxUseCase", "Notification skipped: promotional content")
             return false
         }
 
@@ -166,7 +166,7 @@ class IngestTransactionUseCase(
             "apply now", "avail now", "congratulations", "congrats", "invest", "fixed deposit"
         ).any { it in lower }
         if (hasMarketingSignals && !PromotionalDetector.hasConfirmedTransactionSignal(combinedBody)) {
-            Log.i("IngestTxUseCase", "Notification from $packageName skipped: matched marketing signal without confirmed debit/credit")
+            Log.i("IngestTxUseCase", "Notification skipped: marketing signal without confirmed debit/credit")
             return false
         }
 
@@ -253,14 +253,14 @@ class IngestTransactionUseCase(
     ): SmsIngestionOutcome {
         val earlyExclusion = exclusionPreferences.findMatchedKeyword(sender, body)
         if (earlyExclusion != null) {
-            Log.i("IngestTxUseCase", "Ingestion skipped for sender '$sender': matched exclusion keyword '$earlyExclusion'")
+            Log.i("IngestTxUseCase", "Message skipped: matched an exclusion keyword")
             return SmsIngestionOutcome.IGNORED
         }
 
         // Strict promotional marketing check
         val promotionalReason = PromotionalDetector.findPromotionalReason(sender, body)
         if (promotionalReason != null) {
-            Log.i("IngestTxUseCase", "Ingestion skipped for sender '$sender': detected promotional marketing ($promotionalReason)")
+            Log.i("IngestTxUseCase", "Message skipped: promotional content")
             return SmsIngestionOutcome.IGNORED
         }
 
@@ -351,7 +351,7 @@ class IngestTransactionUseCase(
         val resolvedMerchant = merchant ?: fallbackMerchant(sender, direction)
         val merchantExclusion = exclusionPreferences.findMatchedKeyword(resolvedMerchant)
         if (merchantExclusion != null) {
-            Log.i("IngestTxUseCase", "Ingestion skipped: merchant '$resolvedMerchant' matched exclusion keyword '$merchantExclusion'")
+            Log.i("IngestTxUseCase", "Message skipped: merchant matched an exclusion keyword")
             return SmsIngestionOutcome.IGNORED
         }
 
