@@ -83,7 +83,7 @@ fun EmailSyncSection(
 
     SectionCard(
         title = "Google Email Alerts",
-        subtitle = "Direct TLS IMAP fetch for bank transaction emails & balance alerts",
+        subtitle = "Advanced: reads bank emails directly over IMAP using a Gmail App Password",
         modifier = modifier,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -138,7 +138,7 @@ fun EmailSyncSection(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "The app connects straight to Gmail; there is no intermediary server. Your App Password stays encrypted on this device. Alert text is parsed on-device, or by Google Gemini only if you allow cloud AI. Generate an App Password in your Google Account security settings.",
+                            text = "The app connects straight to Gmail; there is no intermediary server. Your App Password stays encrypted on this device. Alert text is parsed on-device, or by Google Gemini only if you allow cloud AI.\n\nAn App Password gives access to your whole mailbox, not just bank emails. If you only need Gmail alerts, \"Gmail Alerts\" under Real-Time Notification Ingestion works without any password. You can revoke an App Password any time at myaccount.google.com/apppasswords.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
