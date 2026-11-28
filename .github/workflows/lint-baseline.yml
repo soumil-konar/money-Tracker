@@ -37,7 +37,8 @@ jobs:
       - name: Generate the baseline
         run: |
           rm -f app/lint-baseline.xml
-          ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint-baseline.log
+          # Lint writes the baseline and then deliberately fails the build to say so; that's expected.
+          ./gradlew --stacktrace :app:lintPlayStoreDebug -Pmt.recordLintBaseline=true 2>&1 | tee gradle-lint-baseline.log || true
         shell: bash
 
       - name: Summarise

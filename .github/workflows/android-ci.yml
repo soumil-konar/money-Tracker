@@ -80,9 +80,21 @@ jobs:
           done
 
       # Report-only until app/lint-baseline.xml exists (run the 'Lint Baseline' workflow). From then
-      # on this step fails the build on any new lint error that is not in the baseline.
-      - name: Lint
-        continue-on-error: ${{ hashFiles('app/lint-baseline.xml') == '' }}
+      # on lint fails the build on any new error that is not in the baseline. The choice is made in
+      # its own step first, because continue-on-error is evaluated after a step finishes.
+      - name: Check for a lint baseline
+        id: lintbase
+        run: |
+          if [ -f app/lint-baseline.xml ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Lint (report only, no baseline yet)
+        if: steps.lintbase.outputs.exists != 'true'
+        continue-on-error: true
+        run: ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint.log
+        shell: bash
+
+      - name: Lint (fails on new errors)
+        if: steps.lintbase.outputs.exists == 'true'
         run: ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint.log
         shell: bash
 

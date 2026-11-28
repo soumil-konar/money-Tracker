@@ -104,8 +104,12 @@ android {
     lint {
         // Known issues live in lint-baseline.xml (created by the "Lint Baseline" workflow). Once that
         // file exists, lint fails the build on any NEW error; until then it only reports.
-        baseline = file("lint-baseline.xml")
-        abortOnError = file("lint-baseline.xml").exists()
+        // The baseline is only configured when the file exists: pointing lint at a missing file makes
+        // it create the file and fail the build. The workflow passes -Pmt.recordLintBaseline to do that.
+        val lintBaselineFile = file("lint-baseline.xml")
+        val recordingBaseline = project.hasProperty("mt.recordLintBaseline")
+        if (lintBaselineFile.exists() || recordingBaseline) baseline = lintBaselineFile
+        abortOnError = lintBaselineFile.exists() && !recordingBaseline
         checkReleaseBuilds = false
     }
 }

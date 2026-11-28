@@ -12,6 +12,8 @@ for log in "$@"; do
     | grep -v '^w: ' | head -n 60)
 
   if [ -z "$lines" ]; then
+    # Nothing recognisable: only worth reporting if this Gradle run actually failed.
+    grep -q 'BUILD FAILED' "$log" || continue
     lines=$(tail -n 40 "$log")
   fi
 
