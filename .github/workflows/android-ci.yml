@@ -1,0 +1,74 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Unit tests, lint, debug APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests (all modules, both flavors)
+        run: >
+          ./gradlew --stacktrace
+          :core:model:testDebugUnitTest
+          :core:parser:testDebugUnitTest
+          :core:database:testDebugUnitTest
+          :core:ai:testDebugUnitTest
+          :app:testPlayStoreDebugUnitTest
+          :app:testSideloadDebugUnitTest
+
+      - name: Build debug APKs (Play Store and sideload)
+        run: ./gradlew --stacktrace :app:assemblePlayStoreDebug :app:assembleSideloadDebug
+
+      # Lint reports only for now. Once a lint-baseline.xml is generated from these
+      # reports, lint will be switched to fail the build on new issues.
+      - name: Lint (report only)
+        continue-on-error: true
+        run: ./gradlew --stacktrace :app:lintPlayStoreDebug
+
+      - name: Upload debug APKs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks
+          path: app/build/outputs/apk/**/debug/*.apk
+          retention-days: 14
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            app/build/reports/lint-results-*.html
+          retention-days: 14
