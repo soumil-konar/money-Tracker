@@ -162,6 +162,10 @@ class MainViewModel(
 
     val isEmailSyncEnabled: StateFlow<Boolean> = repository.emailPreferences.isEmailSyncEnabled
     val emailAddress: StateFlow<String> = repository.emailPreferences.emailAddress
+    // Saved secrets that exist but can no longer be decrypted (must be re-entered).
+    val isApiKeyUnreadable: StateFlow<Boolean> = repository.aiPreferences.isApiKeyUnreadable
+    val areEmailCredentialsUnreadable: StateFlow<Boolean> = repository.emailPreferences.areCredentialsUnreadable
+
     // Only whether a password is saved; the decrypted value never reaches the UI.
     val hasSavedEmailAppPassword: StateFlow<Boolean> = repository.emailPreferences.appPassword
         .map { it.isNotBlank() }
@@ -401,8 +405,11 @@ class MainViewModel(
 
     fun updateAiApiKey(key: String) {
         if (key.isBlank()) return
-        repository.aiPreferences.setApiKey(key)
-        emitMessage("AI API key saved.")
+        if (repository.aiPreferences.setApiKey(key)) {
+            emitMessage("AI API key saved.")
+        } else {
+            emitMessage(SECURE_STORAGE_FAILED_MESSAGE)
+        }
     }
 
     fun removeAiApiKey() {
@@ -898,7 +905,11 @@ class MainViewModel(
     fun updateEmailCredentials(email: String, newAppPassword: String) {
         // A blank password field means "keep the saved one" (the UI never shows it).
         val appPassword = newAppPassword.ifBlank { repository.emailPreferences.appPassword.value }
-        repository.emailPreferences.setCredentials(email, appPassword)
+        if (repository.emailPreferences.setCredentials(email, appPassword)) {
+            emitMessage("Gmail credentials saved.")
+        } else {
+            emitMessage(SECURE_STORAGE_FAILED_MESSAGE)
+        }
     }
 
     fun testEmailConnection(email: String, newAppPassword: String) {
@@ -907,9 +918,13 @@ class MainViewModel(
             _emailTestStatus.value = "Testing Gmail connection..."
             syncGmailAlertsUseCase.testEmailCredentials(email, appPassword)
                 .onSuccess {
-                    repository.emailPreferences.setCredentials(email, appPassword)
-                    _emailTestStatus.value = "Success: Connected and authenticated with Gmail IMAP."
-                    emitMessage("Gmail IMAP connected successfully!")
+                    if (repository.emailPreferences.setCredentials(email, appPassword)) {
+                        _emailTestStatus.value = "Success: Connected and authenticated with Gmail IMAP."
+                        emitMessage("Gmail IMAP connected successfully!")
+                    } else {
+                        _emailTestStatus.value = "Connected, but the password could not be saved securely on this device."
+                        emitMessage(SECURE_STORAGE_FAILED_MESSAGE)
+                    }
                 }
                 .onFailure { error ->
                     _emailTestStatus.value = error.message ?: "Authentication failed"
@@ -1014,6 +1029,9 @@ class MainViewModel(
     }
 
     companion object {
+        private const val SECURE_STORAGE_FAILED_MESSAGE =
+            "Couldn't save securely on this device, so nothing was stored. Please try again."
+
         fun provideFactory(
             repository: FinanceRepository,
             connectivityObserver: NetworkConnectivityObserver? = null,

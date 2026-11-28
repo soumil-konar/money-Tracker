@@ -16,15 +16,24 @@ class EmailPreferences(
     )
     val isEmailSyncEnabled: StateFlow<Boolean> = _isEmailSyncEnabled
 
+    private val initialEmailRead = secureHelper.read(KEY_EMAIL_ADDRESS)
+    private val initialPasswordRead = secureHelper.read(KEY_APP_PASSWORD)
+
     private val _emailAddress = MutableStateFlow(
-        secureHelper.getSecureString(KEY_EMAIL_ADDRESS, ""),
+        (initialEmailRead as? SecureRead.Value)?.value.orEmpty(),
     )
     val emailAddress: StateFlow<String> = _emailAddress
 
     private val _appPassword = MutableStateFlow(
-        secureHelper.getSecureString(KEY_APP_PASSWORD, ""),
+        (initialPasswordRead as? SecureRead.Value)?.value.orEmpty(),
     )
     val appPassword: StateFlow<String> = _appPassword
+
+    // True when saved credentials exist but can no longer be decrypted; the user must re-enter them.
+    private val _areCredentialsUnreadable = MutableStateFlow(
+        initialEmailRead is SecureRead.Unreadable || initialPasswordRead is SecureRead.Unreadable,
+    )
+    val areCredentialsUnreadable: StateFlow<Boolean> = _areCredentialsUnreadable
 
     private val _lastSyncTimestamp = MutableStateFlow(
         preferences.getLong(KEY_LAST_SYNC_TIMESTAMP, 0L),
@@ -41,14 +50,25 @@ class EmailPreferences(
         _isEmailSyncEnabled.value = enabled
     }
 
-    fun setCredentials(email: String, appPassword: String) {
+    /** Returns false when the credentials could not be stored securely; nothing is kept then. */
+    fun setCredentials(email: String, appPassword: String): Boolean {
         val sanitizer = com.moneytracker.app.email.EmailSyncManager()
         val trimmedEmail = sanitizer.sanitizeEmail(email)
         val cleanedPassword = sanitizer.sanitizeAppPassword(appPassword)
-        secureHelper.putSecureString(KEY_EMAIL_ADDRESS, trimmedEmail)
-        secureHelper.putSecureString(KEY_APP_PASSWORD, cleanedPassword)
+        val stored = secureHelper.putSecureString(KEY_EMAIL_ADDRESS, trimmedEmail) &&
+            secureHelper.putSecureString(KEY_APP_PASSWORD, cleanedPassword)
+        if (!stored) {
+            // Never leave a half-written pair behind.
+            secureHelper.remove(KEY_EMAIL_ADDRESS)
+            secureHelper.remove(KEY_APP_PASSWORD)
+            _emailAddress.value = ""
+            _appPassword.value = ""
+            return false
+        }
         _emailAddress.value = trimmedEmail
         _appPassword.value = cleanedPassword
+        _areCredentialsUnreadable.value = false
+        return true
     }
 
     fun updateSyncResult(timestampMillis: Long, status: String) {
@@ -70,6 +90,7 @@ class EmailPreferences(
             .apply()
         _emailAddress.value = ""
         _appPassword.value = ""
+        _areCredentialsUnreadable.value = false
         _lastSyncTimestamp.value = 0L
         _lastSyncStatus.value = null
         _isEmailSyncEnabled.value = false

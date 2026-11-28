@@ -2,7 +2,6 @@ package com.moneytracker.app.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -15,13 +14,29 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Provides AES-256-GCM hardware-backed encrypted storage for sensitive credentials
- * (such as API keys and email app passwords) with graceful fallback and automatic migration
- * from legacy plaintext preferences.
+ * Result of reading a secure value.
+ * - [Value]: decrypted (or legacy plaintext) value.
+ * - [Missing]: nothing stored for the key.
+ * - [Unreadable]: a value is stored but could not be decrypted (for example after the
+ *   Keystore key was invalidated). The user must enter it again.
+ */
+sealed class SecureRead {
+    data class Value(val value: String) : SecureRead()
+    data object Missing : SecureRead()
+    data object Unreadable : SecureRead()
+}
+
+/**
+ * AES-256-GCM encrypted storage for sensitive credentials (API key, Gmail App Password),
+ * backed by an Android Keystore key, with automatic migration of legacy plaintext values.
+ *
+ * Fails closed: if encryption is not possible, nothing is written (plaintext is never stored),
+ * and an undecryptable value is reported as [SecureRead.Unreadable] instead of silently
+ * turning into an empty string.
  */
 class SecurePreferencesHelper(
-    private val context: Context,
-    private val prefsName: String,
+    context: Context,
+    prefsName: String,
 ) {
     private val rawPrefs: SharedPreferences = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
@@ -31,106 +46,83 @@ class SecurePreferencesHelper(
         private const val AES_GCM_NO_PADDING = "AES/GCM/NoPadding"
         private const val IV_SIZE_BYTES = 12
         private const val TAG_SIZE_BITS = 128
+        private const val GCM_TAG_BYTES = 16
         private const val ENCRYPTED_PREFIX = "enc:v1:"
     }
 
-    private val isKeyStoreAvailable: Boolean by lazy {
-        runCatching {
-            val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE)
-            keyStore.load(null)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun getOrCreateSecretKey(): SecretKey? {
-        if (!isKeyStoreAvailable) return null
-        return runCatching {
-            val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
-            if (keyStore.containsAlias(KEY_ALIAS)) {
-                (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
-            } else {
-                val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
-                val keyGenParameterSpec = KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build()
-                keyGenerator.init(keyGenParameterSpec)
-                keyGenerator.generateKey()
-            }
-        }.getOrNull()
-    }
-
-    fun encryptString(plaintext: String): String {
-        if (plaintext.isBlank()) return ""
-        val secretKey = getOrCreateSecretKey()
-        if (secretKey == null) {
-            // In environments where AndroidKeyStore is unavailable (e.g. JVM unit tests), store directly
-            return plaintext
+    private fun getOrCreateSecretKey(): SecretKey? = runCatching {
+        val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+        } else {
+            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGenerator.init(spec)
+            keyGenerator.generateKey()
         }
+    }.getOrNull()
 
+    /** Returns the encrypted form, or null when encryption is not possible. */
+    private fun encryptString(plaintext: String): String? {
+        val secretKey = getOrCreateSecretKey() ?: return null
         return runCatching {
             val cipher = Cipher.getInstance(AES_GCM_NO_PADDING)
             val iv = ByteArray(IV_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
-            val spec = GCMParameterSpec(TAG_SIZE_BITS, iv)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey, spec)
-
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(TAG_SIZE_BITS, iv))
             val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-            val byteBuffer = ByteBuffer.allocate(iv.size + ciphertext.size)
-            byteBuffer.put(iv)
-            byteBuffer.put(ciphertext)
-
-            ENCRYPTED_PREFIX + Base64.encodeToString(byteBuffer.array(), Base64.NO_WRAP)
-        }.getOrDefault(plaintext)
+            val buffer = ByteBuffer.allocate(iv.size + ciphertext.size)
+            buffer.put(iv)
+            buffer.put(ciphertext)
+            ENCRYPTED_PREFIX + Base64.encodeToString(buffer.array(), Base64.NO_WRAP)
+        }.getOrNull()
     }
 
-    fun decryptString(storedValue: String): String {
-        if (storedValue.isBlank()) return ""
-        if (!storedValue.startsWith(ENCRYPTED_PREFIX)) {
-            // Plaintext value (e.g. legacy stored or test environment)
-            return storedValue
-        }
-
-        val secretKey = getOrCreateSecretKey() ?: return storedValue.removePrefix(ENCRYPTED_PREFIX)
-        val payload = storedValue.removePrefix(ENCRYPTED_PREFIX)
-
+    /** Returns the plaintext, or null when the stored ciphertext cannot be decrypted. */
+    private fun decryptString(storedValue: String): String? {
+        val secretKey = getOrCreateSecretKey() ?: return null
         return runCatching {
-            val bytes = Base64.decode(payload, Base64.NO_WRAP)
-            if (bytes.size < IV_SIZE_BYTES + 16) return storedValue
-
-            val byteBuffer = ByteBuffer.wrap(bytes)
-            val iv = ByteArray(IV_SIZE_BYTES)
-            byteBuffer.get(iv)
-            val ciphertext = ByteArray(byteBuffer.remaining())
-            byteBuffer.get(ciphertext)
-
+            val bytes = Base64.decode(storedValue.removePrefix(ENCRYPTED_PREFIX), Base64.NO_WRAP)
+            require(bytes.size >= IV_SIZE_BYTES + GCM_TAG_BYTES)
+            val buffer = ByteBuffer.wrap(bytes)
+            val iv = ByteArray(IV_SIZE_BYTES).also { buffer.get(it) }
+            val ciphertext = ByteArray(buffer.remaining()).also { buffer.get(it) }
             val cipher = Cipher.getInstance(AES_GCM_NO_PADDING)
-            val spec = GCMParameterSpec(TAG_SIZE_BITS, iv)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
-
-            val decryptedBytes = cipher.doFinal(ciphertext)
-            String(decryptedBytes, Charsets.UTF_8)
-        }.getOrDefault("")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(TAG_SIZE_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        }.getOrNull()
     }
 
-    fun getSecureString(key: String, defaultValue: String = ""): String {
-        val rawValue = rawPrefs.getString(key, null) ?: return defaultValue
-        val decrypted = decryptString(rawValue)
-
-        // Automatic migration: if stored in plaintext, re-encrypt it
-        if (rawValue.isNotBlank() && !rawValue.startsWith(ENCRYPTED_PREFIX) && isKeyStoreAvailable) {
-            putSecureString(key, decrypted)
+    fun read(key: String): SecureRead {
+        val raw = rawPrefs.getString(key, null)
+        if (raw.isNullOrBlank()) return SecureRead.Missing
+        if (!raw.startsWith(ENCRYPTED_PREFIX)) {
+            // Legacy plaintext from an older version: migrate it. If encryption is not possible,
+            // leave it as is rather than losing the user's credential.
+            encryptString(raw)?.let { rawPrefs.edit().putString(key, it).apply() }
+            return SecureRead.Value(raw)
         }
-
-        return decrypted.ifBlank { defaultValue }
+        return decryptString(raw)?.let { SecureRead.Value(it) } ?: SecureRead.Unreadable
     }
 
-    fun putSecureString(key: String, value: String) {
-        val encrypted = encryptString(value)
+    /**
+     * Encrypts and stores [value]. A blank value removes the key. Returns false, and writes
+     * nothing, when the value could not be encrypted.
+     */
+    fun putSecureString(key: String, value: String): Boolean {
+        if (value.isBlank()) {
+            remove(key)
+            return true
+        }
+        val encrypted = encryptString(value) ?: return false
         rawPrefs.edit().putString(key, encrypted).apply()
+        return true
     }
 
     fun remove(key: String) {

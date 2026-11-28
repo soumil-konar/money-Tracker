@@ -160,6 +160,8 @@ fun MoneyTrackerRoot(
     val isEmailSyncEnabled by viewModel.isEmailSyncEnabled.collectAsStateWithLifecycle()
     val emailAddress by viewModel.emailAddress.collectAsStateWithLifecycle()
     val hasSavedEmailAppPassword by viewModel.hasSavedEmailAppPassword.collectAsStateWithLifecycle()
+    val areEmailCredentialsUnreadable by viewModel.areEmailCredentialsUnreadable.collectAsStateWithLifecycle()
+    val isApiKeyUnreadable by viewModel.isApiKeyUnreadable.collectAsStateWithLifecycle()
     val emailLastSyncTimestamp by viewModel.emailLastSyncTimestamp.collectAsStateWithLifecycle()
     val emailLastSyncStatus by viewModel.emailLastSyncStatus.collectAsStateWithLifecycle()
     val isEmailSyncing by viewModel.isEmailSyncing.collectAsStateWithLifecycle()
@@ -481,6 +483,7 @@ fun MoneyTrackerRoot(
                                     onRequestPermissions = { permissionLauncher.launch(context.smsPermissionArray()) },
                                     onImportRecentSms = { viewModel.importRecentSms(context.contentResolver) },
                                     aiApiKeyHint = aiApiKeyHint,
+                                    isApiKeyUnreadable = isApiKeyUnreadable,
                                     isAiEnabled = isAiEnabled,
                                     selectedModel = selectedModel,
                                     engineMode = engineMode,
@@ -553,6 +556,7 @@ fun MoneyTrackerRoot(
                                     isEmailSyncEnabled = isEmailSyncEnabled,
                                     emailAddress = emailAddress,
                                     hasSavedEmailAppPassword = hasSavedEmailAppPassword,
+                                    areEmailCredentialsUnreadable = areEmailCredentialsUnreadable,
                                     emailLastSyncTimestamp = emailLastSyncTimestamp,
                                     emailLastSyncStatus = emailLastSyncStatus,
                                     isEmailSyncing = isEmailSyncing,

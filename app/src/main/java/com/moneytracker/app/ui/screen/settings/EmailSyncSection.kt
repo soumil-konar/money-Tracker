@@ -61,6 +61,7 @@ fun EmailSyncSection(
     isEmailSyncEnabled: Boolean,
     emailAddress: String,
     hasSavedAppPassword: Boolean,
+    areCredentialsUnreadable: Boolean = false,
     emailLastSyncTimestamp: Long,
     emailLastSyncStatus: String?,
     isEmailSyncing: Boolean,
@@ -165,10 +166,15 @@ fun EmailSyncSection(
                     placeholder = {
                         Text(if (hasSavedAppPassword) "Saved. Leave blank to keep it." else "Enter your 16-character App Password")
                     },
-                    supportingText = if (hasSavedAppPassword) {
-                        { Text("An App Password is saved on this device. It is never shown again.") }
-                    } else {
-                        null
+                    isError = areCredentialsUnreadable,
+                    supportingText = when {
+                        areCredentialsUnreadable -> {
+                            { Text("Your saved Gmail details can't be read on this device anymore. Please enter them again.") }
+                        }
+                        hasSavedAppPassword -> {
+                            { Text("An App Password is saved on this device. It is never shown again.") }
+                        }
+                        else -> null
                     },
                     visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     leadingIcon = {

@@ -77,6 +77,7 @@ fun SettingsScreen(
     onRequestPermissions: () -> Unit,
     onImportRecentSms: () -> Unit,
     aiApiKeyHint: String = "",
+    isApiKeyUnreadable: Boolean = false,
     isAiEnabled: Boolean = true,
     selectedModel: String = AiPreferences.DEFAULT_MODEL,
     engineMode: AiEngineMode = AiEngineMode.AUTO_PIXEL_FIRST,
@@ -123,6 +124,7 @@ fun SettingsScreen(
     isEmailSyncEnabled: Boolean = false,
     emailAddress: String = "",
     hasSavedEmailAppPassword: Boolean = false,
+    areEmailCredentialsUnreadable: Boolean = false,
     emailLastSyncTimestamp: Long = 0L,
     emailLastSyncStatus: String? = null,
     isEmailSyncing: Boolean = false,
@@ -366,6 +368,7 @@ fun SettingsScreen(
                 MotionReveal(index = 2) {
                     AiSettingsSection(
                         savedApiKeyHint = aiApiKeyHint,
+                        isSavedKeyUnreadable = isApiKeyUnreadable,
                         isAiEnabled = isAiEnabled,
                         selectedModel = selectedModel,
                         engineMode = engineMode,
@@ -428,6 +431,7 @@ fun SettingsScreen(
                         isEmailSyncEnabled = isEmailSyncEnabled,
                         emailAddress = emailAddress,
                         hasSavedAppPassword = hasSavedEmailAppPassword,
+                        areCredentialsUnreadable = areEmailCredentialsUnreadable,
                         emailLastSyncTimestamp = emailLastSyncTimestamp,
                         emailLastSyncStatus = emailLastSyncStatus,
                         isEmailSyncing = isEmailSyncing,

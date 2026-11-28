@@ -121,6 +121,7 @@ private fun DiagnosticRow(
 @Composable
 fun AiSettingsSection(
     savedApiKeyHint: String,
+    isSavedKeyUnreadable: Boolean = false,
     isAiEnabled: Boolean,
     selectedModel: String,
     engineMode: AiEngineMode,
@@ -442,10 +443,15 @@ fun AiSettingsSection(
                     onValueChange = { keyInput = it },
                     label = { Text(if (hasSavedKey) "Replace API Key" else "Google AI Studio API Key") },
                     placeholder = { Text(if (hasSavedKey) "Saved key $savedApiKeyHint" else "AIzaSy...") },
-                    supportingText = if (hasSavedKey) {
-                        { Text("Key saved ($savedApiKeyHint). Paste a new key to replace it.") }
-                    } else {
-                        null
+                    isError = isSavedKeyUnreadable,
+                    supportingText = when {
+                        isSavedKeyUnreadable -> {
+                            { Text("Your saved key can't be read on this device anymore. Please enter it again.") }
+                        }
+                        hasSavedKey -> {
+                            { Text("Key saved ($savedApiKeyHint). Paste a new key to replace it.") }
+                        }
+                        else -> null
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Key, contentDescription = null)

@@ -56,10 +56,16 @@ class AiPreferences(
     )
     val engineMode: StateFlow<AiEngineMode> = _engineMode
 
+    private val initialApiKeyRead = secureHelper.read(KEY_API_KEY)
+
     private val _apiKey = MutableStateFlow(
-        secureHelper.getSecureString(KEY_API_KEY, DEFAULT_API_KEY),
+        (initialApiKeyRead as? SecureRead.Value)?.value ?: DEFAULT_API_KEY,
     )
     val apiKey: StateFlow<String> = _apiKey
+
+    // True when a key is stored but can no longer be decrypted; the user must enter it again.
+    private val _isApiKeyUnreadable = MutableStateFlow(initialApiKeyRead is SecureRead.Unreadable)
+    val isApiKeyUnreadable: StateFlow<Boolean> = _isApiKeyUnreadable
 
     private val _isAiEnabled = MutableStateFlow(
         preferences.getBoolean(KEY_AI_ENABLED, true),
@@ -71,10 +77,13 @@ class AiPreferences(
     )
     val selectedModel: StateFlow<String> = _selectedModel
 
-    fun setApiKey(key: String) {
+    /** Returns false when the key could not be stored securely; nothing is written then. */
+    fun setApiKey(key: String): Boolean {
         val trimmed = key.trim()
-        secureHelper.putSecureString(KEY_API_KEY, trimmed)
+        if (!secureHelper.putSecureString(KEY_API_KEY, trimmed)) return false
         _apiKey.value = trimmed
+        _isApiKeyUnreadable.value = false
+        return true
     }
 
     fun setAiEnabled(enabled: Boolean) {
