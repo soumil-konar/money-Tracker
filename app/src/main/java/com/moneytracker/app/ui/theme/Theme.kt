@@ -34,7 +34,7 @@ private val M3ExpressiveLight = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFE0F2FE),
     onSecondaryContainer = Color(0xFF002B45),
-    tertiary = Color(0xFF059669),            // Emerald Mint
+    tertiary = Color(0xFF047857),            // Emerald Mint
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD1FAE5),
     onTertiaryContainer = Color(0xFF023625),
@@ -57,7 +57,7 @@ private val M3ExpressiveLight = lightColorScheme(
 
 private val M3ExpressiveDark = darkColorScheme(
     primary = Color(0xFF8B5CF6),             // Luminous Neon Violet / Iris
-    onPrimary = Color(0xFF1B0E38),
+    onPrimary = Color(0xFF0B0616),
     primaryContainer = Color(0xFF381E72),
     onPrimaryContainer = Color(0xFFE2D9FF),
     inversePrimary = Color(0xFF635BFF),
@@ -109,7 +109,7 @@ private val MonochromeLight = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF09090B),
     surfaceVariant = Color(0xFFF4F4F5),
-    onSurfaceVariant = Color(0xFF71717A),
+    onSurfaceVariant = Color(0xFF63636B),
     outline = Color(0xFFD4D4D8),
     outlineVariant = Color(0xFFE4E4E7),
 )
@@ -167,7 +167,7 @@ private val CrimsonDark = darkColorScheme(
     primaryContainer = Color(0xFF881337),
     onPrimaryContainer = Color(0xFFFFCCD5),
     secondary = Color(0xFFF43F5E),
-    onSecondary = Color(0xFF4C0519),
+    onSecondary = Color(0xFF2A0210),
     secondaryContainer = Color(0xFF5E0B20),
     onSecondaryContainer = Color(0xFFFFCCD5),
     tertiary = Color(0xFFFDA4AF),
@@ -186,7 +186,7 @@ private val CrimsonDark = darkColorScheme(
 
 // --- C. Ocean (Deep Sapphire & Azure) ---
 private val OceanLight = lightColorScheme(
-    primary = Color(0xFF0284C7),             // Azure Marine
+    primary = Color(0xFF0277B6),             // Azure Marine
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE0F2FE),
     onPrimaryContainer = Color(0xFF03446A),
@@ -194,7 +194,7 @@ private val OceanLight = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFF0F9FF),
     onSecondaryContainer = Color(0xFF075985),
-    tertiary = Color(0xFF0891B2),
+    tertiary = Color(0xFF0E7490),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFCFFAFE),
     onTertiaryContainer = Color(0xFF155E75),
@@ -280,7 +280,7 @@ private val SageDark = darkColorScheme(
 
 // --- E. Amber (Topaz, Sunset & Warm Honey) ---
 private val AmberLight = lightColorScheme(
-    primary = Color(0xFFD97706),             // Amber Gold
+    primary = Color(0xFFB45309),             // Amber Gold
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFEF3C7),
     onPrimaryContainer = Color(0xFF451A03),

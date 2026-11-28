@@ -99,7 +99,7 @@ class ThemeExpressiveAndAccentTest {
         val light = resolveColorScheme(ThemeAccent.OCEAN, isDark = false)
         val dark = resolveColorScheme(ThemeAccent.OCEAN, isDark = true)
 
-        assertEquals(Color(0xFF0284C7), light.primary)
+        assertEquals(Color(0xFF0277B6), light.primary)
         assertEquals(Color(0xFF38BDF8), dark.primary)
     }
 
@@ -117,7 +117,7 @@ class ThemeExpressiveAndAccentTest {
         val light = resolveColorScheme(ThemeAccent.AMBER, isDark = false)
         val dark = resolveColorScheme(ThemeAccent.AMBER, isDark = true)
 
-        assertEquals(Color(0xFFD97706), light.primary)
+        assertEquals(Color(0xFFB45309), light.primary)
         assertEquals(Color(0xFFFBBF24), dark.primary)
     }
 }
