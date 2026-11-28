@@ -94,7 +94,7 @@ jobs:
         run: bash .github/scripts/annotate-gradle-errors.sh gradle-profile.log gradle-benchmark.log
 
       - name: Upload Baseline Profile
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: baseline-profile
           path: app/src/**/generated/baselineProfiles/
@@ -102,7 +102,7 @@ jobs:
 
       - name: Upload benchmark results
         if: ${{ always() && inputs.run_benchmark }}
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: startup-benchmark
           path: |
