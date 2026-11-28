@@ -29,30 +29,42 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu runners ship with the Android SDK ($ANDROID_HOME). Use it instead of a
+      # separate setup action: accept licences and make sure the pieces we compile against exist.
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
       - name: Unit tests (all modules, both flavors)
         run: >
-          ./gradlew --stacktrace
+          ./gradlew --stacktrace --continue
           :core:model:testDebugUnitTest
           :core:parser:testDebugUnitTest
           :core:database:testDebugUnitTest
           :core:ai:testDebugUnitTest
           :app:testPlayStoreDebugUnitTest
           :app:testSideloadDebugUnitTest
+          2>&1 | tee gradle-unit-tests.log
+        shell: bash
 
       - name: Build debug APKs (Play Store and sideload)
-        run: ./gradlew --stacktrace :app:assemblePlayStoreDebug :app:assembleSideloadDebug
+        run: ./gradlew --stacktrace :app:assemblePlayStoreDebug :app:assembleSideloadDebug 2>&1 | tee gradle-assemble.log
+        shell: bash
 
       # Google Play requires 16 KB page-size compatible native libraries. The app ships no NDK
       # code today; this proves it and fails if a dependency adds a misaligned .so later.
       - name: Check 16 KB page-size alignment
         run: |
-          yes | sdkmanager "build-tools;35.0.0" > /dev/null
           for APK in app/build/outputs/apk/*/debug/*.apk; do
             echo "== $APK"
             echo "Native libraries:"
@@ -64,7 +76,14 @@ jobs:
       # reports, lint will be switched to fail the build on new issues.
       - name: Lint (report only)
         continue-on-error: true
-        run: ./gradlew --stacktrace :app:lintPlayStoreDebug
+        run: ./gradlew --stacktrace :app:lintPlayStoreDebug 2>&1 | tee gradle-lint.log
+        shell: bash
+
+      # With pipefail (bash -eo pipefail via `shell: bash`), a failing gradlew fails the step even
+      # though its output goes through tee. On failure, surface the key lines as annotations.
+      - name: Show Gradle errors as annotations
+        if: failure()
+        run: bash .github/scripts/annotate-gradle-errors.sh gradle-unit-tests.log gradle-assemble.log gradle-lint.log
 
       - name: Upload debug APKs
         if: success()
@@ -80,6 +99,7 @@ jobs:
         with:
           name: reports
           path: |
+            gradle-*.log
             **/build/reports/tests/
             **/build/test-results/
             app/build/reports/lint-results-*.html

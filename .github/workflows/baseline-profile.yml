@@ -26,7 +26,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu runners ship with the Android SDK; just accept licences and make sure
+      # the platform and build tools we compile against are present.
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
 
       - uses: gradle/actions/setup-gradle@v4
 
