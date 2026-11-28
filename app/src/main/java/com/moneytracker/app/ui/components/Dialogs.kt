@@ -1,5 +1,11 @@
 package com.moneytracker.app.ui.components
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
 import com.moneytracker.app.ui.theme.success
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -119,6 +125,61 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.ui.draw.clip
 
+/**
+ * Bottom-sheet counterpart of [TrackerDialogScaffold]: same eyebrow, title and subtitle, but
+ * anchored to the bottom where the thumb is, with swipe-down and back-gesture dismissal. Used for
+ * short forms and confirmations; the larger editors keep their centred dialogs.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrackerSheetScaffold(
+    title: String,
+    onDismiss: () -> Unit,
+    eyebrow: String? = null,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (eyebrow != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
+                ) {
+                    Text(
+                        text = eyebrow,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            content()
+        }
+    }
+}
+
 @Composable
 fun BudgetDialog(
     currentValue: Double?,
@@ -127,37 +188,47 @@ fun BudgetDialog(
 ) {
     val haptics = LocalAppHaptics.current
     var amount by rememberSaveable { mutableStateOf(currentValue?.toString().orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Set monthly budget") },
-        text = {
-            OutlinedTextField(
-                value = amount,
-                onValueChange = { amount = it },
-                singleLine = true,
-                label = { Text("Budget amount") },
-            )
-        },
-        confirmButton = {
-            Button(onClick = {
-                haptics.success()
-                onConfirm(amount)
-            }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                haptics.click()
-                onDismiss()
-            }) {
-                Text("Cancel")
-            }
-        },
-    )
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    TrackerSheetScaffold(
+        title = "Set monthly budget",
+        subtitle = "The most you plan to spend this month. Safe Spend and the budget gauge use it.",
+        onDismiss = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = amount,
+            onValueChange = { amount = it },
+            singleLine = true,
+            label = { Text("Budget amount (₹)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    haptics.click()
+                    onDismiss()
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Cancel") }
+            Button(
+                onClick = {
+                    haptics.success()
+                    onConfirm(amount)
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Save") }
+        }
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CreateCategoryDialog(
     existingCategories: List<TransactionCategory>,
@@ -189,25 +260,18 @@ fun CreateCategoryDialog(
         if (trimmed.isNotBlank()) TransactionCategory.custom(trimmed) else TransactionCategory("NEW", "Category name")
     }
 
-    Dialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 420.dp)
-                .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 12.dp,
-            shadowElevation = 18.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        ) {
+        run {
             Column(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Header
@@ -1268,7 +1332,7 @@ fun DeleteTransactionDialog(
     onConfirm: () -> Unit,
 ) {
     val haptics = LocalAppHaptics.current
-    TrackerDialogScaffold(
+    TrackerSheetScaffold(
         eyebrow = "Ledger Cleanup",
         title = "Delete transaction",
         subtitle = "Remove this item from the ledger. This action cannot be undone.",
@@ -1338,7 +1402,7 @@ fun DeleteAccountDialog(
         ).joinToString(" | ")
     }
 
-    TrackerDialogScaffold(
+    TrackerSheetScaffold(
         eyebrow = "Account Removal",
         title = "Delete account",
         subtitle = "This removes the account or card profile from setup and future matching. Existing transactions stay in the ledger but lose this account label.",
