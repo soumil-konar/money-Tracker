@@ -631,6 +631,20 @@ class FinanceRepository(
         targetAccountId?.let { reconcileSingleAccount(it) }
     }
 
+    /** Deletes a transaction and returns the removed row so the user can undo it. */
+    suspend fun removeTransactionForUndo(transactionId: Long): TransactionEntity? {
+        val existing = transactionDao.getById(transactionId) ?: return null
+        transactionDao.deleteById(transactionId)
+        existing.accountId?.let { reconcileSingleAccount(it) }
+        return existing
+    }
+
+    /** Puts back a row removed by [removeTransactionForUndo], keeping its original id. */
+    suspend fun restoreTransaction(entity: TransactionEntity) {
+        transactionDao.insert(entity)
+        entity.accountId?.let { reconcileSingleAccount(it) }
+    }
+
     suspend fun transferToCashWallet(transactionId: Long): Result<Unit> = runCatching {
         val existing = transactionDao.getById(transactionId)
             ?: error("Transaction $transactionId not found")

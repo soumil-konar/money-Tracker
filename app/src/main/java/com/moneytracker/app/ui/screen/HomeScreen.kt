@@ -238,6 +238,10 @@ fun HomeScreen(
                     onNavigateToReview = onNavigateToReview,
                     onOpenAssistant = onOpenAssistant,
                 )
+                if (dashboard.reviewCount > 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ReviewInboxChip(count = dashboard.reviewCount, onClick = onNavigateToReview)
+                }
             }
         }
 

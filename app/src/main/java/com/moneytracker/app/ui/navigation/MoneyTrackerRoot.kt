@@ -57,8 +57,10 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -110,6 +112,7 @@ import com.moneytracker.app.ui.components.UserNamePromptDialog
 import com.moneytracker.app.ui.screen.BudgetHistoryScreen
 import com.moneytracker.app.ui.screen.HomeScreen
 import com.moneytracker.app.ui.screen.MoreScreen
+import com.moneytracker.app.ui.screen.ReviewInboxSheet
 import com.moneytracker.app.ui.screen.SettingsScreen
 import com.moneytracker.app.ui.screen.SpendingAssistantDialog
 import com.moneytracker.app.ui.screen.SpendingAssistantSheet
@@ -166,6 +169,8 @@ fun MoneyTrackerRoot(
     val isCloudConsentGiven by viewModel.isCloudConsentGiven.collectAsStateWithLifecycle()
     // Dismissing the consent prompt hides it for this session; Settings > AI can reopen it.
     var isCloudConsentPromptDismissed by rememberSaveable { mutableStateOf(false) }
+    val reviewTransactions by viewModel.reviewTransactions.collectAsStateWithLifecycle()
+    var showReviewInbox by rememberSaveable { mutableStateOf(false) }
     val emailLastSyncTimestamp by viewModel.emailLastSyncTimestamp.collectAsStateWithLifecycle()
     val emailLastSyncStatus by viewModel.emailLastSyncStatus.collectAsStateWithLifecycle()
     val isEmailSyncing by viewModel.isEmailSyncing.collectAsStateWithLifecycle()
@@ -274,6 +279,17 @@ fun MoneyTrackerRoot(
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.undoableActions.collect { action ->
+            val result = snackbarHostState.showSnackbar(
+                message = action.message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undo(action)
+        }
     }
 
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = 0, pageCount = { bottomDestinations.size })
@@ -388,12 +404,7 @@ fun MoneyTrackerRoot(
                                         }
                                     },
                                     onAccountClick = { viewingBalanceProofAccount = it },
-                                    onNavigateToReview = {
-                                        coroutineScope.launch {
-                                            viewModel.setFilter(com.moneytracker.app.data.model.TransactionFilter.REVIEW)
-                                            pagerState.animateScrollToPage(1)
-                                        }
-                                    },
+                                    onNavigateToReview = { showReviewInbox = true },
                                     onEditTransaction = { transaction, bounds ->
                                         transactionAnchorBounds = bounds
                                         lastOpenedWasEditing = true
@@ -1099,6 +1110,24 @@ fun MoneyTrackerRoot(
             onConfirm = { newBalance, reason ->
                 viewModel.trueUpAccountBalance(account.id, newBalance, reason)
             },
+        )
+    }
+
+    if (showReviewInbox) {
+        ReviewInboxSheet(
+            transactions = reviewTransactions,
+            onKeep = { viewModel.keepReviewTransaction(it.id) },
+            onDismissTransaction = viewModel::dismissReviewTransaction,
+            onEdit = { transaction ->
+                showReviewInbox = false
+                transactionAnchorBounds = null
+                lastOpenedWasEditing = true
+                activeEditingTransaction = transaction
+                showAddTransactionDialog = false
+                editingTransaction = transaction
+                transactionDialogKey += 1
+            },
+            onClose = { showReviewInbox = false },
         )
     }
 

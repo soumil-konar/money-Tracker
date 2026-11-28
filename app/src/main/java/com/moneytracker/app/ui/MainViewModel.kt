@@ -832,6 +832,42 @@ class MainViewModel(
         }
     }
 
+    /** Auto-captured transactions waiting for the user to keep or dismiss them. */
+    val reviewTransactions: StateFlow<List<TransactionRecord>> = repository.transactions
+        .map { all -> all.filter { it.status == TransactionStatus.REVIEW } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val undoEvents = MutableSharedFlow<UndoableAction>(extraBufferCapacity = 1)
+    val undoableActions = undoEvents.asSharedFlow()
+
+    /** Keep: the transaction joins the ledger (balances, budget) as POSTED. */
+    fun keepReviewTransaction(transactionId: Long) {
+        viewModelScope.launch {
+            runCatching { repository.approveReview(transactionId) }
+                .onFailure { emitMessage("Could not keep this transaction.") }
+        }
+    }
+
+    /** Dismiss: removes it, with an Undo snackbar that restores the exact row. */
+    fun dismissReviewTransaction(transaction: TransactionRecord) {
+        viewModelScope.launch {
+            runCatching { repository.removeTransactionForUndo(transaction.id) }
+                .onSuccess { removed ->
+                    if (removed != null) {
+                        undoEvents.emit(UndoableAction("Dismissed ${transaction.merchant}", removed))
+                    }
+                }
+                .onFailure { emitMessage("Could not dismiss this transaction.") }
+        }
+    }
+
+    fun undo(action: UndoableAction) {
+        viewModelScope.launch {
+            runCatching { repository.restoreTransaction(action.removed) }
+                .onFailure { emitMessage("Could not restore the transaction.") }
+        }
+    }
+
     fun setTransactionBudgetInclusion(transactionId: Long, countsTowardBudget: Boolean) {
         viewModelScope.launch {
             runCatching {
