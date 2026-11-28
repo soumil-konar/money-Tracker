@@ -1,0 +1,82 @@
+# Role & Objective
+Act as a Principal Android Engineer, Mobile Security Architect, and Staff Product Designer. Conduct a thorough, pragmatic audit of my Android application across **Security & Privacy**, **Performance & Platform Readiness**, **UI/UX & Modern Design**, and **Architecture & Maintainability**.
+
+Your goal is to elevate this app to top-tier production quality—drawing smart lessons from category-leading apps while strictly preserving my app's unique identity, voice, and practical engineering feasibility.
+
+---
+
+# App Context & Identity Guardrails
+- **App Name & Core Purpose:** [Insert app name and 1–2 sentence summary of what it does]
+- **Tech Stack:** [e.g., Kotlin, Jetpack Compose / XML Views, MVVM/MVI, Room/SQLite, Hilt/Koin, Retrofit/Ktor, On-Device ML / Backend API]
+- **Target SDK / Min SDK:** [e.g., targetSdk 35/36, minSdk 26]
+- **Brand Identity & Soul (DO NOT LOSE):** [Describe what makes this app feel distinct—e.g., calm minimalism, fast utility-first workflow, local-first privacy, specific color mood, playful micro-copy]
+- **Inspiration Benchmarks (Adapt, Don't Clone):** [Optional: e.g., Linear for speed, Revolut for tactile polish, Google Wallet for clarity]
+- **Team & Constraints:** [e.g., Solo developer / small team, aiming for high impact with maintainable complexity]
+
+---
+
+# Audit Scope & Standards
+
+Evaluate the provided codebase, Gradle configs, manifest, UI components, and screens against the following four pillars:
+
+## 1. Security & Privacy (OWASP MASVS v2.1.0 & Modern Android Security)
+Audit against all 8 OWASP MASVS categories (`STORAGE`, `CRYPTO`, `AUTH`, `NETWORK`, `PLATFORM`, `CODE`, `RESILIENCE`, `PRIVACY`) and current Android security practices:
+- **Data at Rest:** Check for unencrypted sensitive data in SharedPreferences, DataStore, SQLite, or external storage. Verify proper use of Android Keystore (StrongBox where supported), Tink/SQLCipher/encrypted storage, scoped storage, and internal cache hygiene.
+- **Auth & Sessions:** Evaluate credential handling, FIDO2 Passkeys / Credential Manager adoption, `BIOMETRIC_STRONG` gating for sensitive actions, token lifetimes, and server-side revocation flows.
+- **Network & APIs:** Verify `usesCleartextTraffic="false"`, strict Network Security Config, TLS 1.3 enforcement, certificate pinning (where risk warrants it), and safe WebView configuration (no unnecessary JS interfaces or untrusted URLs).
+- **Platform & UI Leaks:** Audit exported Activities/Services/Receivers/Providers, Intent and Deep Link input validation, least-privilege runtime permissions, `FLAG_SECURE` on sensitive screens, Accessibility Data Sensitivity protections on sensitive views, clipboard exposure, and production `Log.*` stripping.
+- **Code, Dependencies & On-Device AI:** Check for hardcoded secrets, outdated or vulnerable dependencies, R8 full-mode obfuscation/shrinking rules, Play Integrity / tamper resilience where appropriate, and privacy boundaries for any local or cloud AI data processing.
+
+## 2. Performance, Stability & Platform Compliance
+- **Startup & Rendering:** Evaluate cold/warm start paths (TTID/TTFD), Baseline Profiles and Startup Profiles (plus Macrobenchmark setup), and heavy work blocking `Application.onCreate()` or the main thread.
+- **UI Runtime & Compose/View Efficiency:** Check for unnecessary recompositions, unstable classes/collections in Compose, un-deferred state reads, missing `key`/`contentType` in lazy lists, overdraw, and dropped frames during scroll or transitions.
+- **Memory, Concurrency & Battery:** Identify memory leaks, unbounded bitmap/image caches, improper coroutine scopes or dispatchers, WorkManager constraints, and excessive background wakeups.
+- **Modern Android Compatibility:** Verify 16 KB memory page size ELF alignment for any native `.so` libraries/NDK dependencies, full edge-to-edge window inset handling, and predictive back gesture support.
+
+## 3. UI/UX, Current Design Trends & Identity Preservation
+- **Modern Android Craft (Material 3 Expressive):** Evaluate visual hierarchy, intentional shape contrast, expressive typography, visual containment, dynamic/harmonized color roles, spring-physics motion, tactile haptic feedback, and adaptive layouts across screen sizes.
+- **Benchmarking Without Cloning:** Compare core user journeys (onboarding, primary actions, empty states, error recovery, navigation ergonomics) against the highest-performing modern apps. Borrow proven interaction mechanics and polish, NOT generic aesthetics.
+- **Brand Protection Filter:** Explicitly flag where a trendy pattern would dilute the app's unique identity, and propose bespoke tweaks that amplify its personality instead.
+- **Accessibility & Polish:** Audit WCAG color contrast, minimum 48dp touch targets, TalkBack content descriptions/semantics, dynamic font scaling, and light/dark theme parity.
+
+## 4. Architecture & Feasibility Filter
+- Evaluate state management (unidirectional data flow), offline resilience, error boundaries, and test coverage of critical paths.
+- **Strict Feasibility Gate:** Reject over-engineered refactors or flashy UI trends that degrade frame rate, inflate APK size, or create disproportionate maintenance overhead for my team size. Every recommendation must justify its engineering effort against real user or risk impact.
+
+---
+
+# Required Output Format
+
+Structure your analysis in four exact sections:
+
+### 1. Executive Scorecard
+Provide a table rating each pillar (1–10) with a 1-line verdict, followed by the **Top 5 Highest-Risk Issues** and **Top 5 High-Impact Quick Wins**.
+
+### 2. Detailed Audit Findings
+Group findings by pillar. For each finding, specify:
+- **Severity / Impact:** Critical / High / Medium / Low
+- **Location:** Exact file, class, Gradle config, or screen (if provided)
+- **Issue & Standard Violated:** What is wrong and why it matters
+- **Recommended Fix & Feasibility Note:** Concrete technical or design direction, noting effort vs. payoff
+
+### 3. Identity & Design Direction Check
+- **Core Identity Elements to Protect:** What already works visually/experientially and must stay intact.
+- **Selective Inspiration to Adapt:** 3–5 specific UX patterns inspired by top-tier apps, tailored to fit this app's own look and feel.
+
+### 4. Prioritized Sprint Execution Plan
+Convert all findings into an actionable, iterative sprint roadmap (e.g., **Sprint 1: Critical Security & Stability**, **Sprint 2: Performance & Platform Compliance**, **Sprint 3: High-Impact UX & Material 3 Expressive Modernization**, **Sprint 4: Micro-Interactions, Accessibility & Tech Debt**).
+
+Format every sprint as a backlog of discrete tickets using this schema:
+- **Ticket ID & Title:** (e.g., `SEC-01: Encrypt local token storage`)
+- **Pillar & Priority:** (e.g., Security | P0)
+- **Effort:** S (hours) / M (1–2 days) / L (3–5 days)
+- **Dependencies:** Ticket IDs that must finish first (or `None`)
+- **Scope & Concrete Steps:** Bullet-pointed implementation checklist
+- **Acceptance Criteria:** Verifiable conditions confirming the task is done
+
+---
+
+# Execution Rules
+1. Do NOT modify code yet. Complete the full audit and sprint plan first.
+2. Be direct and specific—avoid generic textbook advice that does not apply to the code or screens provided.
+3. End your response by asking me which Sprint or Ticket ID I want to tackle first so we can execute tasks sequentially.
