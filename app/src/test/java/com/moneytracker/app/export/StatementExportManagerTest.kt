@@ -75,6 +75,20 @@ class StatementExportManagerTest {
     }
 
     @Test
+    fun `spreadsheet formulas in text fields are neutralized`() {
+        assertEquals("'=1+1", StatementExportManager.escapeCsvField("=1+1"))
+        assertEquals("'@SUM(A1:A2)", StatementExportManager.escapeCsvField("@SUM(A1:A2)"))
+        assertEquals("'+91 Store", StatementExportManager.escapeCsvField("+91 Store"))
+        assertEquals(
+            "\"'=HYPERLINK(\"\"http://evil\"\",\"\"x\"\")\"",
+            StatementExportManager.escapeCsvField("=HYPERLINK(\"http://evil\",\"x\")"),
+        )
+        // Plain numbers keep their sign.
+        assertEquals("-12.50", StatementExportManager.escapeCsvField("-12.50"))
+        assertEquals("450.50", StatementExportManager.escapeCsvField("450.50"))
+    }
+
+    @Test
     fun `test CSV generation with headers and multiple transactions`() {
         val tx1 = createTx(
             id = 101,

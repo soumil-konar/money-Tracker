@@ -718,6 +718,21 @@ class MainViewModel(
         }
     }
 
+    /** Writes the given transactions as CSV to a file the user picked (Storage Access Framework). */
+    fun exportTransactionsCsv(context: Context, destinationUri: Uri, transactions: List<TransactionRecord>) {
+        viewModelScope.launch {
+            runCatching {
+                context.contentResolver.openOutputStream(destinationUri)?.use { stream ->
+                    com.moneytracker.app.export.StatementExportManager.exportCsv(transactions, stream)
+                } ?: error("Unable to open output stream.")
+            }.onSuccess {
+                emitMessage("Exported ${transactions.size} transactions to CSV.")
+            }.onFailure { e ->
+                emitMessage("CSV export failed: ${e.message ?: "Unknown error"}")
+            }
+        }
+    }
+
     fun restoreBackup(context: Context, sourceUri: Uri, passphrase: String) {
         viewModelScope.launch {
             runCatching {

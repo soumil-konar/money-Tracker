@@ -44,8 +44,9 @@ object StatementExportManager {
      * If the field contains comma, quote, or newline, it is enclosed in double quotes,
      * and any internal double quote is doubled ("").
      */
-    fun escapeCsvField(value: String?): String {
-        if (value == null) return ""
+    fun escapeCsvField(rawValue: String?): String {
+        if (rawValue == null) return ""
+        val value = neutralizeFormula(rawValue)
         val needsQuotes = value.contains(',') ||
             value.contains('"') ||
             value.contains('\n') ||
@@ -55,6 +56,20 @@ object StatementExportManager {
         } else {
             value
         }
+    }
+
+    private val formulaTriggers = charArrayOf('=', '+', '-', '@', '\t', '\r')
+    private val plainNumber = Regex("""^-?\d+(?:\.\d+)?$""")
+
+    /**
+     * Merchant names and notes come from SMS and notification text that any sender controls.
+     * Spreadsheet apps run cells starting with = + - @ (or tab/CR) as formulas, so such text
+     * cells get a leading apostrophe. Plain numbers such as "-12.50" are left unchanged.
+     */
+    internal fun neutralizeFormula(value: String): String {
+        if (value.isEmpty() || value[0] !in formulaTriggers) return value
+        if (plainNumber.matches(value)) return value
+        return "'$value"
     }
 
     /**

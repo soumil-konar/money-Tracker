@@ -7,8 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.moneytracker.app.BuildConfig
-import com.moneytracker.app.ui.asFullDate
-import com.moneytracker.app.ui.asTime
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -239,6 +237,13 @@ fun MoneyTrackerRoot(
                 pendingExportPassphrase = null
             }
         }
+    }
+
+    // CSV goes to a file the user picks, never as plain text into another app's share sheet.
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        uri?.let { viewModel.exportTransactionsCsv(context, it, transactions) }
     }
 
     val openBackupLauncher = rememberLauncherForActivityResult(
@@ -473,7 +478,7 @@ fun MoneyTrackerRoot(
                                     },
                                     onAcceptSuggestion = viewModel::acceptSuggestedSubscription,
                                     onDismissSuggestion = viewModel::dismissSuggestedSubscription,
-                                    onExportCsv = { exportTransactionsToCsv(context, transactions) },
+                                    onExportCsv = { exportCsvLauncher.launch(defaultCsvFileName()) },
                                     onAccountClick = { viewingBalanceProofAccount = it },
                                 )
                                 3 -> SettingsScreen(
@@ -1154,27 +1159,5 @@ private fun android.content.Context.smsPermissionArray(): Array<String> {
     return permissions.toTypedArray()
 }
 
-private fun exportTransactionsToCsv(context: Context, transactions: List<TransactionRecord>) {
-    val header = "ID,Date,Time,Merchant,Amount,Direction,Category,Account,Note,Status\n"
-    val rows = transactions.joinToString("\n") { t ->
-        listOf(
-            t.id,
-            t.occurredAtMillis.asFullDate(),
-            t.occurredAtMillis.asTime(),
-            "\"${t.merchant.replace("\"", "\"\"")}\"",
-            t.amount,
-            t.direction.name,
-            t.category.label,
-            "\"${(t.accountName ?: "").replace("\"", "\"\"")}\"",
-            "\"${(t.note ?: "").replace("\"", "\"\"")}\"",
-            t.status.name,
-        ).joinToString(",")
-    }
-    val csv = header + rows
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "Money Tracker Transactions Export")
-        putExtra(Intent.EXTRA_TEXT, csv)
-    }
-    context.startActivity(Intent.createChooser(sendIntent, "Share Transactions CSV"))
-}
+private fun defaultCsvFileName(): String =
+    "money-tracker-" + java.time.LocalDate.now() + ".csv"
