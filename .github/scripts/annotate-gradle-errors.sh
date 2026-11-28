@@ -8,7 +8,7 @@ for log in "$@"; do
   [ -f "$log" ] || continue
 
   # Kotlin compiler errors, Gradle failure summaries, Room/KSP and test failures.
-  lines=$(grep -E '^e: |^w: .*Unresolved|error:|FAILURE:|What went wrong|Execution failed|Could not |> Task .* FAILED|FAILED$|AssertionError|Unresolved reference|Cannot access|Type mismatch|No value passed' "$log" \
+  lines=$(grep -E '^e: |^w: .*Unresolved|error:|FAILURE:|What went wrong|Execution failed|Could not |> Task .* FAILED|FAILED$|AssertionError|Unresolved reference|Missing class|missing_rules|R8:|-dontwarn|Cannot access|Type mismatch|No value passed' "$log" \
     | grep -v '^w: ' | head -n 60)
 
   if [ -z "$lines" ]; then

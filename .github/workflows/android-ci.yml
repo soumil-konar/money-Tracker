@@ -61,6 +61,13 @@ jobs:
         run: ./gradlew --stacktrace :app:assemblePlayStoreDebug :app:assembleSideloadDebug 2>&1 | tee gradle-assemble.log
         shell: bash
 
+      # Release variants run R8 (shrinking, obfuscation, full-mode optimisation) with app/proguard-rules.pro.
+      # Debug builds skip it, so a rule that is missing or too aggressive only shows up here. These APKs
+      # are unsigned (no keystore in CI) and are not uploaded; the point is that R8 completes.
+      - name: Build release APKs (R8 check)
+        run: ./gradlew --stacktrace :app:assemblePlayStoreRelease :app:assembleSideloadRelease 2>&1 | tee gradle-release.log
+        shell: bash
+
       # Google Play requires 16 KB page-size compatible native libraries. The app ships no NDK
       # code today; this proves it and fails if a dependency adds a misaligned .so later.
       - name: Check 16 KB page-size alignment
@@ -83,7 +90,7 @@ jobs:
       # though its output goes through tee. On failure, surface the key lines as annotations.
       - name: Show Gradle errors as annotations
         if: failure()
-        run: bash .github/scripts/annotate-gradle-errors.sh gradle-unit-tests.log gradle-assemble.log gradle-lint.log
+        run: bash .github/scripts/annotate-gradle-errors.sh gradle-unit-tests.log gradle-assemble.log gradle-release.log gradle-lint.log
 
       - name: Upload debug APKs
         if: success()
@@ -100,6 +107,7 @@ jobs:
           name: reports
           path: |
             gradle-*.log
+            app/build/outputs/mapping/**
             **/build/reports/tests/
             **/build/test-results/
             app/build/reports/lint-results-*.html
