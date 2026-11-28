@@ -850,21 +850,18 @@ fun AddTransactionDialog(
                     }
                 }
 
+                // Amount first, on a tactile keypad (no system keyboard needed for the number).
+                AmountKeypad(
+                    amount = amount,
+                    onAmountChange = { amount = it },
+                    direction = selectedDirection,
+                )
+
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it },
                     label = { Text("Merchant") },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount (₹)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1624,7 +1621,8 @@ private fun Double.toInputAmount(): String {
     return if (this % 1.0 == 0.0) {
         toLong().toString()
     } else {
-        toString()
+        // Plain digits with at most 2 decimals; Double.toString() gives "1.23456789E7" for large values.
+        java.math.BigDecimal(this).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     }
 }
 
