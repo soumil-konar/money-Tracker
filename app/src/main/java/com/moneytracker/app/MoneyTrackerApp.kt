@@ -1,7 +1,11 @@
 package com.moneytracker.app
 
 import android.app.Application
+import android.os.StrictMode
 import android.util.Log
+import com.moneytracker.app.data.local.AiPreferences
+import com.moneytracker.app.data.local.EmailPreferences
+import com.moneytracker.app.data.repo.FinanceRepository
 import com.moneytracker.app.di.appModules
 import com.moneytracker.app.notification.AppNotificationManager
 import com.moneytracker.app.worker.InsightsScheduler
@@ -31,6 +35,21 @@ class MoneyTrackerApp : Application() {
             modules(appModules)
         }
 
+        if (BuildConfig.DEBUG) enableStrictMode()
+
+        // Build the heavy singletons (Room, encrypted preferences with Keystore decrypts, the
+        // repository graph) on a background thread while the activity inflates. If the UI gets
+        // there first it simply waits on Koin's lock, which is no slower than before.
+        appScope.launch(Dispatchers.IO) {
+            try {
+                get<AiPreferences>()
+                get<EmailPreferences>()
+                get<FinanceRepository>()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to pre-warm dependencies", e)
+            }
+        }
+
         appScope.launch(Dispatchers.IO) {
             try {
                 val appNotificationManager: AppNotificationManager = get()
@@ -52,6 +71,26 @@ class MoneyTrackerApp : Application() {
                 Log.e(TAG, "Failed to schedule ledger maintenance", e)
             }
         }
+    }
+
+    /** Debug builds only: log (never crash on) main-thread disk/network access and leaks. */
+    private fun enableStrictMode() {
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .detectNetwork()
+                .penaltyLog()
+                .build(),
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedSqlLiteObjects()
+                .detectActivityLeaks()
+                .penaltyLog()
+                .build(),
+        )
     }
 
     companion object {
