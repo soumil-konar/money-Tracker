@@ -174,6 +174,21 @@ class MainViewModel(
         key.isNotBlank() && mode != AiEngineMode.ON_DEVICE_ONLY && !consent
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val hasChosenPrivacyMode: StateFlow<Boolean> = repository.aiPreferences.hasChosenPrivacyMode
+    val hasSavedApiKey: StateFlow<Boolean> = repository.aiPreferences.apiKey
+        .map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, repository.aiPreferences.apiKey.value.isNotBlank())
+
+    /** Saves the mode picked in the privacy chooser and stops showing it on launch. */
+    fun choosePrivacyMode(mode: AiEngineMode) {
+        repository.aiPreferences.setEngineMode(mode)
+        repository.aiPreferences.markPrivacyModeChosen()
+    }
+
+    fun dismissPrivacyChooser() {
+        repository.aiPreferences.markPrivacyModeChosen()
+    }
+
     fun acceptCloudConsent() {
         repository.aiPreferences.setCloudConsent(true)
         emitMessage("Cloud AI enabled. Account numbers, balances and phone numbers are removed before sending.")

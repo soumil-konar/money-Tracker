@@ -103,6 +103,7 @@ import com.moneytracker.app.ui.components.CashflowTrendChart
 import com.moneytracker.app.ui.components.CategoryLegend
 import com.moneytracker.app.ui.components.ExpressiveHeroCard
 import com.moneytracker.app.ui.components.PermissionBanner
+import com.moneytracker.app.ui.components.PrivacyModeBadge
 import com.moneytracker.app.ui.components.SectionCard
 import com.moneytracker.app.ui.components.SpendingPieChart
 import com.moneytracker.app.ui.components.TransactionItem
@@ -130,6 +131,8 @@ fun HomeScreen(
     listState: LazyListState = rememberLazyListState(),
     chartReloadKey: Int = 0,
     isOnline: Boolean = true,
+    isCloudAiActive: Boolean = false,
+    onPrivacyBadgeClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalAppHaptics.current
@@ -225,12 +228,19 @@ fun HomeScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Money at a glance",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Money at a glance",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrivacyModeBadge(isCloudActive = isCloudAiActive, onClick = onPrivacyBadgeClick)
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 DynamicContextualNudgesBanner(
                     nudges = nudges,

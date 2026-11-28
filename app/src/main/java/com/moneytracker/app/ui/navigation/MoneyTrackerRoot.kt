@@ -108,6 +108,8 @@ import com.moneytracker.app.ui.components.DeleteTransactionDialog
 import com.moneytracker.app.ui.components.ExportBackupPassphraseDialog
 import com.moneytracker.app.ui.components.RestoreBackupPassphraseDialog
 import com.moneytracker.app.ui.components.TransactionDetailSheet
+import com.moneytracker.app.ui.components.PrivacyModeSheet
+import com.moneytracker.app.ui.components.isCloudAiActive
 import com.moneytracker.app.ui.components.TrueUpBalanceDialog
 import com.moneytracker.app.ui.components.UserNamePromptDialog
 import com.moneytracker.app.ui.screen.BudgetHistoryScreen
@@ -171,6 +173,10 @@ fun MoneyTrackerRoot(
     // Dismissing the consent prompt hides it for this session; Settings > AI can reopen it.
     var isCloudConsentPromptDismissed by rememberSaveable { mutableStateOf(false) }
     val reviewTransactions by viewModel.reviewTransactions.collectAsStateWithLifecycle()
+    val hasChosenPrivacyMode by viewModel.hasChosenPrivacyMode.collectAsStateWithLifecycle()
+    val hasSavedApiKey by viewModel.hasSavedApiKey.collectAsStateWithLifecycle()
+    var showPrivacySheet by rememberSaveable { mutableStateOf(false) }
+    val isCloudAiActiveNow = isCloudAiActive(engineMode, isAiEnabled, hasSavedApiKey, isCloudConsentGiven)
     var showReviewInbox by rememberSaveable { mutableStateOf(false) }
     val emailLastSyncTimestamp by viewModel.emailLastSyncTimestamp.collectAsStateWithLifecycle()
     val emailLastSyncStatus by viewModel.emailLastSyncStatus.collectAsStateWithLifecycle()
@@ -423,6 +429,8 @@ fun MoneyTrackerRoot(
                                     },
                                     onAccountClick = { viewingBalanceProofAccount = it },
                                     onNavigateToReview = { showReviewInbox = true },
+                                    isCloudAiActive = isCloudAiActiveNow,
+                                    onPrivacyBadgeClick = { showPrivacySheet = true },
                                     onEditTransaction = { transaction, bounds -> openTransactionDetail(transaction, bounds) },
                                 )
                                 1 -> TransactionsScreen(
@@ -1141,7 +1149,27 @@ fun MoneyTrackerRoot(
         )
     }
 
-    if (needsCloudConsent && !isCloudConsentPromptDismissed) {
+    // First launch: ask where data should be processed, after the name prompt is out of the way.
+    val isNamePromptShowing = userName.isBlank() && !hasPromptedForName
+    if (showPrivacySheet || (!hasChosenPrivacyMode && !isNamePromptShowing)) {
+        PrivacyModeSheet(
+            currentMode = engineMode,
+            isCloudActive = isCloudAiActiveNow,
+            hasSavedKey = hasSavedApiKey,
+            onChoose = { mode ->
+                viewModel.choosePrivacyMode(mode)
+                showPrivacySheet = false
+                // A cloud choice with a saved key goes straight to the consent prompt.
+                isCloudConsentPromptDismissed = false
+            },
+            onClose = {
+                viewModel.dismissPrivacyChooser()
+                showPrivacySheet = false
+            },
+        )
+    }
+
+    if (needsCloudConsent && !isCloudConsentPromptDismissed && hasChosenPrivacyMode && !showPrivacySheet) {
         CloudAiConsentDialog(
             onAccept = viewModel::acceptCloudConsent,
             onKeepOnDevice = viewModel::declineCloudConsent,

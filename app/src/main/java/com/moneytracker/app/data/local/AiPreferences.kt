@@ -106,6 +106,17 @@ class AiPreferences(
         _engineMode.value = mode
     }
 
+    // Whether the user has seen and confirmed the privacy-mode chooser at least once.
+    private val _hasChosenPrivacyMode = MutableStateFlow(
+        preferences.getBoolean(KEY_PRIVACY_MODE_CHOSEN, false),
+    )
+    val hasChosenPrivacyMode: StateFlow<Boolean> = _hasChosenPrivacyMode
+
+    fun markPrivacyModeChosen() {
+        preferences.edit().putBoolean(KEY_PRIVACY_MODE_CHOSEN, true).apply()
+        _hasChosenPrivacyMode.value = true
+    }
+
     // Explicit, one-time consent to send (redacted) message text to Google's Gemini API.
     private val _isCloudConsentGiven = MutableStateFlow(
         preferences.getBoolean(KEY_CLOUD_CONSENT, false),
@@ -137,6 +148,7 @@ class AiPreferences(
         private const val KEY_SELECTED_MODEL = "ai_selected_model"
         private const val KEY_ENGINE_MODE = "ai_engine_mode"
         private const val KEY_CLOUD_CONSENT = "ai_cloud_consent_given"
+        private const val KEY_PRIVACY_MODE_CHOSEN = "privacy_mode_chosen"
 
         fun resolveCloudApiKey(mode: AiEngineMode, apiKey: String, isConsentGiven: Boolean): String =
             if (isConsentGiven) mode.cloudKeyOrBlank(apiKey) else ""
