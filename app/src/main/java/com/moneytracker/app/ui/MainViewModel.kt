@@ -1137,30 +1137,6 @@ class MainViewModel(
     companion object {
         private const val SECURE_STORAGE_FAILED_MESSAGE =
             "Couldn't save securely on this device, so nothing was stored. Please try again."
-
-        fun provideFactory(
-            repository: FinanceRepository,
-            connectivityObserver: NetworkConnectivityObserver? = null,
-            ingestTransactionUseCase: IngestTransactionUseCase = repository.ingestTransactionUseCase,
-            reconcileLedgerUseCase: ReconcileLedgerUseCase = repository.reconcileLedgerUseCase,
-            detectTransferPairsUseCase: DetectTransferPairsUseCase = repository.detectTransferPairsUseCase,
-            generateSpendingInsightsUseCase: GenerateSpendingInsightsUseCase = repository.generateSpendingInsightsUseCase,
-            syncGmailAlertsUseCase: SyncGmailAlertsUseCase = repository.syncGmailAlertsUseCase,
-        ): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return MainViewModel(
-                        repository = repository,
-                        connectivityObserver = connectivityObserver,
-                        ingestTransactionUseCase = ingestTransactionUseCase,
-                        reconcileLedgerUseCase = reconcileLedgerUseCase,
-                        detectTransferPairsUseCase = detectTransferPairsUseCase,
-                        generateSpendingInsightsUseCase = generateSpendingInsightsUseCase,
-                        syncGmailAlertsUseCase = syncGmailAlertsUseCase,
-                    ) as T
-                }
-            }
     }
 
 }

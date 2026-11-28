@@ -23,7 +23,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.android.ext.android.inject
+import org.koin.androidx.compose.koinViewModel
+import com.moneytracker.app.data.local.SecurityPreferences
+import com.moneytracker.app.data.local.ThemePreferences
+import com.moneytracker.app.ui.haptics.HapticFeedbackManager
+import com.moneytracker.app.ui.review.ReviewPromptManager
 import com.moneytracker.app.ui.MainViewModel
 import com.moneytracker.app.ui.haptics.LocalAppHaptics
 import com.moneytracker.app.ui.navigation.MoneyTrackerRoot
@@ -36,6 +41,11 @@ import com.moneytracker.app.widget.WidgetIntents
 import com.moneytracker.app.notification.AppNotificationManager
 
 class MainActivity : FragmentActivity() {
+
+    private val securityPreferences: SecurityPreferences by inject()
+    private val themePreferences: ThemePreferences by inject()
+    private val hapticManager: HapticFeedbackManager by inject()
+    private val reviewPromptManager: ReviewPromptManager by inject()
 
     private var openAddTransactionOnLaunch by mutableStateOf(false)
     private var deepLinkDestination by mutableStateOf<String?>(null)
@@ -50,25 +60,19 @@ class MainActivity : FragmentActivity() {
         ) ?: false
         deepLinkDestination = intent?.getStringExtra(AppNotificationManager.EXTRA_DESTINATION)
         // Apply before the first frame so the Recents snapshot never shows balances.
-        applyRecentsProtection((application as MoneyTrackerApp).container.securityPreferences.isBiometricEnabled.value)
+        applyRecentsProtection(securityPreferences.isBiometricEnabled.value)
         enableEdgeToEdge()
 
         setContent {
-            val container = (application as MoneyTrackerApp).container
-            val mainViewModel: MainViewModel = viewModel(
-                factory = MainViewModel.provideFactory(
-                    repository = container.repository,
-                    connectivityObserver = container.networkConnectivityObserver,
-                ),
-            )
-            val isBiometricEnabled by container.securityPreferences.isBiometricEnabled.collectAsStateWithLifecycle()
-            val biometricTimeout by container.securityPreferences.biometricTimeout.collectAsStateWithLifecycle()
-            var isAppLocked by rememberSaveable { mutableStateOf(container.securityPreferences.isBiometricEnabled.value) }
+            val mainViewModel: MainViewModel = koinViewModel()
+            val isBiometricEnabled by securityPreferences.isBiometricEnabled.collectAsStateWithLifecycle()
+            val biometricTimeout by securityPreferences.biometricTimeout.collectAsStateWithLifecycle()
+            var isAppLocked by rememberSaveable { mutableStateOf(securityPreferences.isBiometricEnabled.value) }
             var lastStopTimestamp by rememberSaveable { mutableStateOf(0L) }
 
             LaunchedEffect(Unit) {
                 mainViewModel.reviewPromptEvents.collect { isUnderBudget ->
-                    container.reviewPromptManager.launchReviewIfEligible(
+                    reviewPromptManager.launchReviewIfEligible(
                         activity = this@MainActivity,
                         isUnderBudgetAtMonthClose = isUnderBudget,
                     )
@@ -79,15 +83,15 @@ class MainActivity : FragmentActivity() {
                 BiometricAuthHelper.authenticate(
                     activity = this@MainActivity,
                     onSuccess = {
-                        container.hapticManager.success()
+                        hapticManager.success()
                         isAppLocked = false
                         lastStopTimestamp = 0L
                     },
                     onFailed = {
-                        container.hapticManager.warning()
+                        hapticManager.warning()
                     },
                     onError = { _, _ ->
-                        container.hapticManager.warning()
+                        hapticManager.warning()
                     },
                 )
             }
@@ -140,9 +144,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            val themeMode by container.themePreferences.themeMode.collectAsStateWithLifecycle()
-            val themeAccent by container.themePreferences.themeAccent.collectAsStateWithLifecycle()
-            val isDynamicColorEnabled by container.themePreferences.isDynamicColorEnabled.collectAsStateWithLifecycle()
+            val themeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
+            val themeAccent by themePreferences.themeAccent.collectAsStateWithLifecycle()
+            val isDynamicColorEnabled by themePreferences.isDynamicColorEnabled.collectAsStateWithLifecycle()
 
             // System bar icons follow the in-app theme, not just the system setting, so a dark
             // in-app theme on a light system still gets light status-bar icons.
@@ -168,7 +172,7 @@ class MainActivity : FragmentActivity() {
                 themeAccent = themeAccent,
                 isDynamicColorEnabled = isDynamicColorEnabled,
             ) {
-                CompositionLocalProvider(LocalAppHaptics provides container.hapticManager) {
+                CompositionLocalProvider(LocalAppHaptics provides hapticManager) {
                     if (isAppLocked) {
                         AppLockScreen(onUnlockClick = { triggerUnlock() })
                     } else {

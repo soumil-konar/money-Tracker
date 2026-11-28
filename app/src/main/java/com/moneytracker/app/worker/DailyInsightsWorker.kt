@@ -6,7 +6,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.moneytracker.app.MoneyTrackerApp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -27,10 +26,10 @@ class DailyInsightsWorker(
 ) : CoroutineWorker(appContext, params), KoinComponent {
 
     private val repo: FinanceRepository by lazy {
-        repository ?: getKoin().getOrNull<FinanceRepository>() ?: (applicationContext as? MoneyTrackerApp)?.container?.repository ?: error("FinanceRepository not available")
+        repository ?: getKoin().getOrNull<FinanceRepository>() ?: error("FinanceRepository not available")
     }
     private val notifManager: AppNotificationManager by lazy {
-        notificationManager ?: getKoin().getOrNull<AppNotificationManager>() ?: (applicationContext as? MoneyTrackerApp)?.container?.appNotificationManager ?: AppNotificationManager(applicationContext)
+        notificationManager ?: getKoin().getOrNull<AppNotificationManager>() ?: AppNotificationManager(applicationContext)
     }
     private val insightsUseCase: GenerateSpendingInsightsUseCase by lazy {
         generateSpendingInsightsUseCase ?: getKoin().getOrNull<GenerateSpendingInsightsUseCase>() ?: repo.generateSpendingInsightsUseCase

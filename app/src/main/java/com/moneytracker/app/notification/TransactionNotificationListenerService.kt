@@ -4,7 +4,8 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import com.moneytracker.app.MoneyTrackerApp
+import com.moneytracker.app.data.repo.FinanceRepository
+import org.koin.android.ext.android.inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TransactionNotificationListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val repository: FinanceRepository by inject()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
@@ -38,14 +40,12 @@ class TransactionNotificationListenerService : NotificationListenerService() {
         }
 
         if (title.isBlank() && fullText.isBlank()) return
-
-        val app = applicationContext as? MoneyTrackerApp ?: return
         val postTime = if (sbn.postTime > 0) sbn.postTime else System.currentTimeMillis()
 
         serviceScope.launch {
             try {
                 withTimeoutOrNull(12_000L) {
-                    app.container.repository.processIncomingNotification(
+                    repository.processIncomingNotification(
                         packageName = packageName,
                         title = title,
                         text = fullText,

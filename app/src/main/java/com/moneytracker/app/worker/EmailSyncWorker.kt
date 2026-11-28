@@ -9,7 +9,6 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.moneytracker.app.MoneyTrackerApp
 import java.util.concurrent.TimeUnit
 
 import com.moneytracker.app.data.local.EmailPreferences
@@ -24,10 +23,10 @@ class EmailSyncWorker(
 ) : CoroutineWorker(appContext, params), KoinComponent {
 
     private val preferences: EmailPreferences by lazy {
-        emailPrefs ?: getKoin().getOrNull<EmailPreferences>() ?: (applicationContext as? MoneyTrackerApp)?.container?.emailPreferences ?: EmailPreferences(applicationContext)
+        emailPrefs ?: getKoin().getOrNull<EmailPreferences>() ?: EmailPreferences(applicationContext)
     }
     private val syncUseCase: SyncGmailAlertsUseCase by lazy {
-        syncAlertsUseCase ?: getKoin().getOrNull<SyncGmailAlertsUseCase>() ?: (applicationContext as? MoneyTrackerApp)?.container?.syncGmailAlertsUseCase ?: error("SyncGmailAlertsUseCase not available")
+        syncAlertsUseCase ?: getKoin().getOrNull<SyncGmailAlertsUseCase>() ?: error("SyncGmailAlertsUseCase not available")
     }
 
     override suspend fun doWork(): Result {

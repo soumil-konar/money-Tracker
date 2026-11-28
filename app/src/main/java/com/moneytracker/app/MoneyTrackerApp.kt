@@ -23,10 +23,6 @@ class MoneyTrackerApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val container: AppContainer by lazy {
-        AppContainer(this)
-    }
-
     override fun onCreate() {
         super.onCreate()
         startKoin {
