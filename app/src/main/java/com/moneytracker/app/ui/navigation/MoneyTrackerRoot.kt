@@ -670,7 +670,7 @@ fun MoneyTrackerRoot(
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = CircleShape,
                 modifier = Modifier
                     .size(54.dp)

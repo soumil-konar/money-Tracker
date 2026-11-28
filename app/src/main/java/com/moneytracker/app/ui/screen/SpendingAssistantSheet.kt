@@ -418,13 +418,13 @@ fun ChatMessageItem(
             Surface(
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp),
                 color = MaterialTheme.colorScheme.primary,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
                 modifier = Modifier.widthIn(max = 310.dp),
             ) {
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )

@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.components
 
+import com.moneytracker.app.ui.theme.success
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -2266,8 +2267,8 @@ fun BalanceProofDialog(
                     if (isVerified) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
+                            color = MaterialTheme.colorScheme.success.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.success.copy(alpha = 0.35f)),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2278,12 +2279,12 @@ fun BalanceProofDialog(
                                     imageVector = Icons.Outlined.CheckCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(13.dp),
-                                    tint = Color(0xFF10B981),
+                                    tint = MaterialTheme.colorScheme.success,
                                 )
                                 Text(
                                     text = "VERIFIED",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF10B981),
+                                    color = MaterialTheme.colorScheme.success,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -2343,8 +2344,8 @@ fun BalanceProofDialog(
         if (isVerified) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF10B981).copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.25f)),
+                color = MaterialTheme.colorScheme.success.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.success.copy(alpha = 0.25f)),
             ) {
                 Column(
                     modifier = Modifier
@@ -2359,14 +2360,14 @@ fun BalanceProofDialog(
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF10B981),
+                            tint = MaterialTheme.colorScheme.success,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Official Statement Proof",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF10B981),
+                            color = MaterialTheme.colorScheme.success,
                         )
                     }
 

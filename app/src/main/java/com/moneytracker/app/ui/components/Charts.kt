@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.components
 
+import com.moneytracker.app.ui.theme.successGradient
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -76,9 +77,9 @@ fun BudgetGauge(
 
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
     val progressBrush = when {
-        progress > 1.0f -> Brush.linearGradient(listOf(Color(0xFFFF5E2B), Color(0xFFEF4444)))
+        progress > 1.0f -> Brush.linearGradient(listOf(Color(0xFFFF5E2B), MaterialTheme.colorScheme.error))
         progress > 0.8f -> Brush.linearGradient(listOf(Color(0xFFF3C77C), Color(0xFFFF5E2B)))
-        else -> Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF34D399)))
+        else -> Brush.linearGradient(MaterialTheme.colorScheme.successGradient)
     }
 
     Box(

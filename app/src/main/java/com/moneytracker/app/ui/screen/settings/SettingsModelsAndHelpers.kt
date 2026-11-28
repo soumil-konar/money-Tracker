@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.screen.settings
 
+import com.moneytracker.app.ui.theme.resolveColorScheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,17 +91,16 @@ fun QuickStatusPill(
     }
 }
 
+/**
+ * Swatches shown next to each theme in Settings. Derived from the real colour schemes, so they
+ * can't drift from what the theme actually looks like (they used to be hand-copied values).
+ * Order: light primary, dark primary, light container.
+ */
 fun getAccentPreviewColors(accent: ThemeAccent): List<Color> {
-    return when (accent) {
-        ThemeAccent.EXPRESSIVE -> listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8), Color(0xFF34D399))
-        ThemeAccent.MONOCHROME -> listOf(Color(0xFF18181B), Color(0xFF71717A), Color(0xFFFAFAFA))
-        ThemeAccent.CRIMSON -> listOf(Color(0xFFBE123C), Color(0xFFFB7185), Color(0xFFFFE4E6))
-        ThemeAccent.OCEAN -> listOf(Color(0xFF0284C7), Color(0xFF38BDF8), Color(0xFFE0F2FE))
-        ThemeAccent.SAGE -> listOf(Color(0xFF15803D), Color(0xFF86EFAC), Color(0xFFDCFCE7))
-        ThemeAccent.AMBER -> listOf(Color(0xFFD97706), Color(0xFFFBBF24), Color(0xFFFEF3C7))
-    }
+    val light = resolveColorScheme(accent, isDark = false)
+    val dark = resolveColorScheme(accent, isDark = true)
+    return listOf(light.primary, dark.primary, light.primaryContainer)
 }
-
 @Composable
 fun ExclusionKeywordChip(
     keyword: String,

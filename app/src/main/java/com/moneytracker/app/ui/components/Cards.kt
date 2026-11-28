@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.components
 
+import com.moneytracker.app.ui.theme.success
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -660,13 +661,13 @@ fun TransactionItem(
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF10B981),
+                        tint = MaterialTheme.colorScheme.success,
                         modifier = Modifier.size(11.dp),
                     )
                     Text(
                         text = "In Cash Wallet",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF10B981),
+                        color = MaterialTheme.colorScheme.success,
                     )
                 }
             }
@@ -945,12 +946,12 @@ fun AccountItem(
                     if (account.isBalanceVerified) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.16f),
+                            color = MaterialTheme.colorScheme.success.copy(alpha = 0.16f),
                         ) {
                             Text(
                                 text = "Verified",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF10B981),
+                                color = MaterialTheme.colorScheme.success,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                             )
@@ -1040,7 +1041,7 @@ fun AccountBalanceCard(
                     if (account.isBalanceVerified) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.18f),
+                            color = MaterialTheme.colorScheme.success.copy(alpha = 0.18f),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -1051,12 +1052,12 @@ fun AccountBalanceCard(
                                     imageVector = Icons.Outlined.CheckCircle,
                                     contentDescription = "Verified balance",
                                     modifier = Modifier.size(10.dp),
-                                    tint = Color(0xFF10B981),
+                                    tint = MaterialTheme.colorScheme.success,
                                 )
                                 Text(
                                     text = "Verified",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF10B981),
+                                    color = MaterialTheme.colorScheme.success,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -1091,7 +1092,7 @@ fun AccountBalanceCard(
                 Text(
                     text = if (account.isBalanceVerified) "Proof ›" else "Audit ›",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (account.isBalanceVerified) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                    color = if (account.isBalanceVerified) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
             }

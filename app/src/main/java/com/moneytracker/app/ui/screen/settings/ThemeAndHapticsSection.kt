@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.screen.settings
 
+import com.moneytracker.app.ui.theme.success
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,16 +220,16 @@ fun ThemeAndHapticsSection(
                                 Spacer(modifier = Modifier.height(0.dp))
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (themeAccent.isExpressive) Color(0xFF10B981).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    color = if (themeAccent.isExpressive) MaterialTheme.colorScheme.success.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (themeAccent.isExpressive) Color(0xFF10B981).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        if (themeAccent.isExpressive) MaterialTheme.colorScheme.success.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                                     ),
                                 ) {
                                     Text(
                                         text = if (themeAccent.isExpressive) "Active" else "Disabled",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (themeAccent.isExpressive) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (themeAccent.isExpressive) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         maxLines = 1,

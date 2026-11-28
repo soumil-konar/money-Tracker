@@ -1,5 +1,6 @@
 package com.moneytracker.app.ui.screen
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.moneytracker.app.ui.spokenSummary
@@ -352,7 +353,7 @@ fun HomeScreen(
                                 if (dashboard.isAiLoading) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
-                                        color = Color.White,
+                                        color = LocalContentColor.current,
                                         strokeWidth = 2.dp,
                                     )
                                     Spacer(modifier = Modifier.size(8.dp))
