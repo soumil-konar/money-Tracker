@@ -69,6 +69,53 @@ class NotificationPreferences(
         _isBankAppsMonitoringEnabled.value = enabled
     }
 
+    // Extra apps the user approved for notification capture (on top of the built-in lists).
+    private val _userAllowedPackages = MutableStateFlow(
+        preferences.getStringSet(KEY_USER_ALLOWED_PACKAGES, emptySet()).orEmpty().toSet(),
+    )
+    val userAllowedPackages: StateFlow<Set<String>> = _userAllowedPackages
+
+    // Unlisted apps that posted money-like notifications. Package names only, never content.
+    private val _blockedCandidatePackages = MutableStateFlow(
+        preferences.getStringSet(KEY_BLOCKED_CANDIDATE_PACKAGES, emptySet()).orEmpty().toSet(),
+    )
+    val blockedCandidatePackages: StateFlow<Set<String>> = _blockedCandidatePackages
+
+    @Synchronized
+    fun allowPackage(packageName: String) {
+        val allowed = _userAllowedPackages.value + packageName
+        val candidates = _blockedCandidatePackages.value - packageName
+        preferences.edit()
+            .putStringSet(KEY_USER_ALLOWED_PACKAGES, allowed)
+            .putStringSet(KEY_BLOCKED_CANDIDATE_PACKAGES, candidates)
+            .apply()
+        _userAllowedPackages.value = allowed
+        _blockedCandidatePackages.value = candidates
+    }
+
+    @Synchronized
+    fun removeAllowedPackage(packageName: String) {
+        val allowed = _userAllowedPackages.value - packageName
+        preferences.edit().putStringSet(KEY_USER_ALLOWED_PACKAGES, allowed).apply()
+        _userAllowedPackages.value = allowed
+    }
+
+    @Synchronized
+    fun dismissBlockedCandidate(packageName: String) {
+        val candidates = _blockedCandidatePackages.value - packageName
+        preferences.edit().putStringSet(KEY_BLOCKED_CANDIDATE_PACKAGES, candidates).apply()
+        _blockedCandidatePackages.value = candidates
+    }
+
+    @Synchronized
+    fun recordBlockedCandidate(packageName: String) {
+        val current = _blockedCandidatePackages.value
+        if (packageName in current || current.size >= MAX_BLOCKED_CANDIDATES) return
+        val candidates = current + packageName
+        preferences.edit().putStringSet(KEY_BLOCKED_CANDIDATE_PACKAGES, candidates).apply()
+        _blockedCandidatePackages.value = candidates
+    }
+
     fun recordCapturedNotification(packageName: String, timestamp: Long) {
         val newCount = _capturedCount.value + 1
         preferences.edit()
@@ -109,6 +156,9 @@ class NotificationPreferences(
         internal const val KEY_LAST_CAPTURED_TIMESTAMP = "last_captured_timestamp"
         internal const val KEY_LAST_CAPTURED_PACKAGE = "last_captured_package"
         internal const val KEY_CAPTURED_COUNT = "notification_captured_count"
+        internal const val KEY_USER_ALLOWED_PACKAGES = "user_allowed_packages"
+        internal const val KEY_BLOCKED_CANDIDATE_PACKAGES = "blocked_candidate_packages"
+        internal const val MAX_BLOCKED_CANDIDATES = 10
 
         const val PACKAGE_GMAIL = "com.google.android.gm"
         const val PACKAGE_GPAY = "com.google.android.apps.nbu.paisa.user"

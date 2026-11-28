@@ -25,14 +25,6 @@ class TransactionNotificationListenerService : NotificationListenerService() {
 
         val notification = sbn.notification ?: return
 
-        // Skip ongoing foreground services without clear user notification context
-        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-        val isForegroundService = (notification.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
-        if (isOngoing && isForegroundService) {
-            // Still inspect if it's a payment app (some show ongoing transfer status)
-            // but generally we want transactional alert alerts
-        }
-
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()

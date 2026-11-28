@@ -172,6 +172,8 @@ class MainViewModel(
     val notificationLastCapturedTimestamp: StateFlow<Long> = repository.notificationPreferences.lastCapturedTimestamp
     val notificationLastCapturedPackage: StateFlow<String?> = repository.notificationPreferences.lastCapturedPackage
     val notificationCapturedCount: StateFlow<Int> = repository.notificationPreferences.capturedCount
+    val userAllowedNotificationPackages: StateFlow<Set<String>> = repository.notificationPreferences.userAllowedPackages
+    val blockedNotificationCandidates: StateFlow<Set<String>> = repository.notificationPreferences.blockedCandidatePackages
 
     val isExclusionFilterEnabled: StateFlow<Boolean> = repository.exclusionPreferences.isExclusionFilterEnabled
     val excludedKeywords: StateFlow<Set<String>> = repository.exclusionPreferences.excludedKeywords
@@ -945,6 +947,20 @@ class MainViewModel(
 
     fun setBankAppsMonitoringEnabled(enabled: Boolean) {
         repository.notificationPreferences.setBankAppsMonitoringEnabled(enabled)
+    }
+
+    fun allowNotificationPackage(packageName: String) {
+        repository.notificationPreferences.allowPackage(packageName)
+        emitMessage("Alerts from this app will now be tracked.")
+    }
+
+    fun dismissNotificationCandidate(packageName: String) {
+        repository.notificationPreferences.dismissBlockedCandidate(packageName)
+    }
+
+    fun removeAllowedNotificationPackage(packageName: String) {
+        repository.notificationPreferences.removeAllowedPackage(packageName)
+        emitMessage("Stopped tracking alerts from this app.")
     }
 
     fun setExclusionFilterEnabled(enabled: Boolean) {

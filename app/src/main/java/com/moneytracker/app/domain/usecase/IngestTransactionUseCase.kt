@@ -25,6 +25,7 @@ import com.moneytracker.app.data.model.ScheduledTransactionKind
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.notification.NotificationSourcePolicy
 import com.moneytracker.app.parser.PromotionalDetector
 import com.moneytracker.app.parser.SmsParser
 import com.moneytracker.app.sms.SmsImportManager
@@ -88,6 +89,22 @@ class IngestTransactionUseCase(
     ): Boolean {
         if (!notificationPreferences.isNotificationListenerEnabled.value) {
             return false
+        }
+
+        // Source allowlist: drop notifications from unlisted apps (chats, social, etc.) before any
+        // parsing or AI call. Unlisted apps that look like money alerts are suggested to the user.
+        when (NotificationSourcePolicy.classify(packageName, notificationPreferences.userAllowedPackages.value)) {
+            NotificationSourcePolicy.Source.UNLISTED -> {
+                if (NotificationSourcePolicy.looksLikeMoneyAlert("$title $text $subText")) {
+                    notificationPreferences.recordBlockedCandidate(packageName)
+                }
+                return false
+            }
+            NotificationSourcePolicy.Source.SMS_APP -> {
+                // Personal SMS conversations are never read; only business senders such as AD-HDFCBK.
+                if (!NotificationSourcePolicy.looksLikeBusinessSender(title)) return false
+            }
+            else -> Unit
         }
 
         // Check user-configured dynamic exclusion filter immediately

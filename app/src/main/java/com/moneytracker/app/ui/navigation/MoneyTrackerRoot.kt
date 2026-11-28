@@ -172,6 +172,8 @@ fun MoneyTrackerRoot(
     val notificationLastCapturedTimestamp by viewModel.notificationLastCapturedTimestamp.collectAsStateWithLifecycle()
     val notificationLastCapturedPackage by viewModel.notificationLastCapturedPackage.collectAsStateWithLifecycle()
     val notificationCapturedCount by viewModel.notificationCapturedCount.collectAsStateWithLifecycle()
+    val userAllowedNotificationPackages by viewModel.userAllowedNotificationPackages.collectAsStateWithLifecycle()
+    val blockedNotificationCandidates by viewModel.blockedNotificationCandidates.collectAsStateWithLifecycle()
     val isExclusionFilterEnabled by viewModel.isExclusionFilterEnabled.collectAsStateWithLifecycle()
     val excludedKeywords by viewModel.excludedKeywords.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -536,6 +538,11 @@ fun MoneyTrackerRoot(
                                     onToggleGmailMonitoring = viewModel::setGmailMonitoringEnabled,
                                     onTogglePaymentAppsMonitoring = viewModel::setPaymentAppsMonitoringEnabled,
                                     onToggleBankAppsMonitoring = viewModel::setBankAppsMonitoringEnabled,
+                                    userAllowedNotificationPackages = userAllowedNotificationPackages,
+                                    blockedNotificationCandidates = blockedNotificationCandidates,
+                                    onAllowNotificationPackage = viewModel::allowNotificationPackage,
+                                    onDismissNotificationCandidate = viewModel::dismissNotificationCandidate,
+                                    onRemoveAllowedNotificationPackage = viewModel::removeAllowedNotificationPackage,
                                     isExclusionFilterEnabled = isExclusionFilterEnabled,
                                     excludedKeywords = excludedKeywords,
                                     onToggleExclusionFilter = viewModel::setExclusionFilterEnabled,

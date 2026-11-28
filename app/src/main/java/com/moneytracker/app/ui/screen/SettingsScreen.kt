@@ -109,6 +109,11 @@ fun SettingsScreen(
     onToggleGmailMonitoring: (Boolean) -> Unit = {},
     onTogglePaymentAppsMonitoring: (Boolean) -> Unit = {},
     onToggleBankAppsMonitoring: (Boolean) -> Unit = {},
+    userAllowedNotificationPackages: Set<String> = emptySet(),
+    blockedNotificationCandidates: Set<String> = emptySet(),
+    onAllowNotificationPackage: (String) -> Unit = {},
+    onDismissNotificationCandidate: (String) -> Unit = {},
+    onRemoveAllowedNotificationPackage: (String) -> Unit = {},
     isExclusionFilterEnabled: Boolean = true,
     excludedKeywords: Set<String> = emptySet(),
     onToggleExclusionFilter: (Boolean) -> Unit = {},
@@ -406,6 +411,11 @@ fun SettingsScreen(
                         onToggleGmailMonitoring = onToggleGmailMonitoring,
                         onTogglePaymentAppsMonitoring = onTogglePaymentAppsMonitoring,
                         onToggleBankAppsMonitoring = onToggleBankAppsMonitoring,
+                        userAllowedPackages = userAllowedNotificationPackages,
+                        blockedCandidatePackages = blockedNotificationCandidates,
+                        onAllowPackage = onAllowNotificationPackage,
+                        onDismissCandidate = onDismissNotificationCandidate,
+                        onRemoveAllowedPackage = onRemoveAllowedNotificationPackage,
                     )
                 }
             }

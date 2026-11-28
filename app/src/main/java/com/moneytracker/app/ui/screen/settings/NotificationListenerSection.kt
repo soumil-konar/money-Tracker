@@ -26,9 +26,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moneytracker.app.BuildConfig
@@ -57,6 +60,11 @@ fun NotificationListenerSection(
     onTogglePaymentAppsMonitoring: (Boolean) -> Unit,
     onToggleBankAppsMonitoring: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    userAllowedPackages: Set<String> = emptySet(),
+    blockedCandidatePackages: Set<String> = emptySet(),
+    onAllowPackage: (String) -> Unit = {},
+    onDismissCandidate: (String) -> Unit = {},
+    onRemoveAllowedPackage: (String) -> Unit = {},
 ) {
     val haptics = LocalAppHaptics.current
 
@@ -257,6 +265,52 @@ fun NotificationListenerSection(
                         )
                     }
 
+                    if (blockedCandidatePackages.isNotEmpty()) {
+                        Text(
+                            text = "Apps waiting for approval",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "These apps posted what looks like a payment alert, but they are not on the tracked list. Only approve apps that send your own transaction alerts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        blockedCandidatePackages.sorted().forEach { packageName ->
+                            NotificationSourceRow(
+                                packageName = packageName,
+                                primaryActionLabel = "Track",
+                                onPrimaryAction = {
+                                    haptics.success()
+                                    onAllowPackage(packageName)
+                                },
+                                secondaryActionLabel = "Ignore",
+                                onSecondaryAction = {
+                                    haptics.tick()
+                                    onDismissCandidate(packageName)
+                                },
+                            )
+                        }
+                    }
+
+                    if (userAllowedPackages.isNotEmpty()) {
+                        Text(
+                            text = "Apps you added",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        userAllowedPackages.sorted().forEach { packageName ->
+                            NotificationSourceRow(
+                                packageName = packageName,
+                                primaryActionLabel = "Remove",
+                                onPrimaryAction = {
+                                    haptics.tick()
+                                    onRemoveAllowedPackage(packageName)
+                                },
+                            )
+                        }
+                    }
+
                     if (notificationCapturedCount > 0) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -285,6 +339,54 @@ fun NotificationListenerSection(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NotificationSourceRow(
+    packageName: String,
+    primaryActionLabel: String,
+    onPrimaryAction: () -> Unit,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    // Falls back to the package name when Android's package visibility rules hide the app label.
+    val appLabel = remember(packageName) {
+        runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = appLabel ?: packageName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                if (appLabel != null) {
+                    Text(
+                        text = packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (secondaryActionLabel != null) {
+                TextButton(onClick = onSecondaryAction) { Text(secondaryActionLabel) }
+            }
+            TextButton(onClick = onPrimaryAction) { Text(primaryActionLabel) }
         }
     }
 }
