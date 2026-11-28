@@ -162,6 +162,33 @@ class MainViewModel(
 
     val isEmailSyncEnabled: StateFlow<Boolean> = repository.emailPreferences.isEmailSyncEnabled
     val emailAddress: StateFlow<String> = repository.emailPreferences.emailAddress
+    val isCloudConsentGiven: StateFlow<Boolean> = repository.aiPreferences.isCloudConsentGiven
+
+    // True when a cloud mode and a key are set up but the user hasn't agreed to cloud processing.
+    // Cloud calls stay off (cloudApiKeyOrBlank returns "") until they accept.
+    val needsCloudConsent: StateFlow<Boolean> = combine(
+        repository.aiPreferences.apiKey,
+        repository.aiPreferences.engineMode,
+        repository.aiPreferences.isCloudConsentGiven,
+    ) { key, mode, consent ->
+        key.isNotBlank() && mode != AiEngineMode.ON_DEVICE_ONLY && !consent
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun acceptCloudConsent() {
+        repository.aiPreferences.setCloudConsent(true)
+        emitMessage("Cloud AI enabled. Account numbers, balances and phone numbers are removed before sending.")
+    }
+
+    fun declineCloudConsent() {
+        repository.aiPreferences.setEngineMode(AiEngineMode.ON_DEVICE_ONLY)
+        emitMessage("Staying on-device. Nothing is sent to the cloud.")
+    }
+
+    fun withdrawCloudConsent() {
+        repository.aiPreferences.withdrawCloudConsent()
+        emitMessage("Cloud AI consent withdrawn. Switched to On-Device Only.")
+    }
+
     // Saved secrets that exist but can no longer be decrypted (must be re-entered).
     val isApiKeyUnreadable: StateFlow<Boolean> = repository.aiPreferences.isApiKeyUnreadable
     val areEmailCredentialsUnreadable: StateFlow<Boolean> = repository.emailPreferences.areCredentialsUnreadable

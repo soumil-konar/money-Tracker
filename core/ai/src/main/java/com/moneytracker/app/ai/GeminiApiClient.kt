@@ -126,7 +126,7 @@ open class GeminiApiClient {
                 .filter { it.direction == TransactionDirection.DEBIT }
                 .take(15)
                 .joinToString("\n") {
-                    "- ${it.merchant}: ₹${it.amount} (${it.category.label}) ${it.note?.let { n -> "[$n]" } ?: ""}"
+                    "- ${CloudPromptRedactor.redact(it.merchant)}: ₹${it.amount} (${it.category.label}) ${it.note?.let { n -> "[${CloudPromptRedactor.redact(n)}]" } ?: ""}"
                 }
 
             val prompt = """
@@ -234,7 +234,7 @@ open class GeminiApiClient {
                 put("content", JSONObject().apply {
                     put("parts", JSONArray().apply {
                         put(JSONObject().apply {
-                            put("text", text)
+                            put("text", CloudPromptRedactor.redact(text))
                         })
                     })
                 })
@@ -275,8 +275,8 @@ open class GeminiApiClient {
             } else {
                 val dateFormat = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
                 retrievedTransactions.take(25).joinToString("\n") { tx ->
-                    val place = tx.note?.takeIf { it.isNotBlank() }?.let { " | Note/Place: $it" } ?: ""
-                    "[ID: ${tx.id}] ${dateFormat.format(java.util.Date(tx.occurredAtMillis))} | ${tx.direction} ₹${tx.amount} | ${tx.merchant} (${tx.category.label}) | Account: ${tx.accountName ?: "Unknown"}$place"
+                    val place = tx.note?.takeIf { it.isNotBlank() }?.let { " | Note/Place: ${CloudPromptRedactor.redact(it)}" } ?: ""
+                    "[ID: ${tx.id}] ${dateFormat.format(java.util.Date(tx.occurredAtMillis))} | ${tx.direction} ₹${tx.amount} | ${CloudPromptRedactor.redact(tx.merchant)} (${tx.category.label}) | Account: ${tx.accountName ?: "Unknown"}$place"
                 }
             }
 
@@ -416,7 +416,7 @@ Output:
 {"isTransaction":true,"amount":10.0,"direction":"DEBIT","merchant":"Prakash Chandra Cha","accountLast4":"6942","category":"FOOD","availableBalance":null}
 
 Input:
-$senderPrefix$smsBody
+$senderPrefix${CloudPromptRedactor.redact(smsBody)}
 Output:
         """.trimIndent()
 

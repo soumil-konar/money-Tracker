@@ -104,13 +104,13 @@ fun NotificationListenerSection(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "100% On-Device Privacy",
+                                text = "On-Device by Default",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             Text(
-                                text = "SMS messages are analyzed entirely on your device. No financial text or sender data is ever sent to external cloud servers.",
+                                text = "SMS messages are analyzed on your device. They are only sent to Google (with account numbers, balances and phone numbers removed) if you allow cloud AI in Settings > AI.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

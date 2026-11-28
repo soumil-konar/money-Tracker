@@ -102,7 +102,7 @@ class GenerateSpendingInsightsUseCase(
         monthSpent: Double,
         monthIncome: Double,
     ): Result<List<String>> {
-        val apiKey = aiPreferences.apiKey.value
+        val apiKey = aiPreferences.cloudApiKeyOrBlank()
         val engineMode = aiPreferences.engineMode.value
 
         return when (engineMode) {
@@ -148,7 +148,7 @@ class GenerateSpendingInsightsUseCase(
             }
             AiEngineMode.CLOUD_ONLY -> {
                 if (apiKey.isBlank()) {
-                    Result.failure(IllegalStateException("Configure your Google AI Studio API key in Settings."))
+                    Result.failure(IllegalStateException("Cloud Mode needs a Google AI Studio API key and your consent in Settings > AI."))
                 } else {
                     geminiApiClient.generateSpendingInsights(
                         transactions = currentMonthTransactions,

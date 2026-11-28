@@ -82,7 +82,7 @@ fun EmailSyncSection(
     var isDisclosuresExpanded by rememberSaveable { mutableStateOf(false) }
 
     SectionCard(
-        title = "Google Email Alerts (100% On-Device)",
+        title = "Google Email Alerts",
         subtitle = "Direct TLS IMAP fetch for bank transaction emails & balance alerts",
         modifier = modifier,
     ) {
@@ -132,13 +132,13 @@ fun EmailSyncSection(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "100% On-Device & Private",
+                            text = "Direct & Private",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Your credentials and emails are processed strictly inside this app. No data is sent to any intermediary server. Generate an App Password in your Google Account security settings.",
+                            text = "The app connects straight to Gmail; there is no intermediary server. Your App Password stays encrypted on this device. Alert text is parsed on-device, or by Google Gemini only if you allow cloud AI. Generate an App Password in your Google Account security settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -130,6 +130,10 @@ fun AiSettingsSection(
     aiTestStatus: String?,
     onUpdateApiKey: (String) -> Unit,
     onRemoveApiKey: () -> Unit,
+    needsCloudConsent: Boolean = false,
+    isCloudConsentGiven: Boolean = false,
+    onReviewCloudConsent: () -> Unit = {},
+    onWithdrawCloudConsent: () -> Unit = {},
     onToggleAiEnabled: (Boolean) -> Unit,
     onSelectModel: (String) -> Unit,
     onSelectEngineMode: (AiEngineMode) -> Unit,
@@ -218,10 +222,15 @@ fun AiSettingsSection(
                             icon = Icons.Outlined.Bolt,
                             highlightColor = MaterialTheme.colorScheme.primary,
                         )
-                        val isCloudActive = hasSavedKey && isAiEnabled && engineMode != AiEngineMode.ON_DEVICE_ONLY
+                        val isCloudActive = hasSavedKey && isAiEnabled && isCloudConsentGiven &&
+                            engineMode != AiEngineMode.ON_DEVICE_ONLY
                         DiagnosticRow(
                             label = "Cloud Backup",
-                            value = if (isCloudActive) "Active (Gemini 2.5 Flash Lite)" else "Not Configured",
+                            value = when {
+                                isCloudActive -> "Active (Gemini)"
+                                needsCloudConsent -> "Paused: needs your consent"
+                                else -> "Not Configured"
+                            },
                             icon = Icons.Outlined.AutoAwesome,
                             highlightColor = if (isCloudActive) MaterialTheme.colorScheme.tertiary else null,
                         )
@@ -374,6 +383,9 @@ fun AiSettingsSection(
                         onClick = {
                             haptics.selection()
                             onSelectEngineMode(mode)
+                            if (mode != AiEngineMode.ON_DEVICE_ONLY && hasSavedKey && !isCloudConsentGiven) {
+                                onReviewCloudConsent()
+                            }
                         },
                         label = { Text(mode.getLabel(resolvedDeviceModel)) },
                         leadingIcon = {
@@ -476,6 +488,7 @@ fun AiSettingsSection(
                             haptics.click()
                             onUpdateApiKey(keyInput)
                             keyInput = ""
+                            if (!isCloudConsentGiven) onReviewCloudConsent()
                         },
                         enabled = keyInput.isNotBlank(),
                         modifier = Modifier.weight(1f),
@@ -499,14 +512,57 @@ fun AiSettingsSection(
                     }
                 }
 
-                if (hasSavedKey) {
-                    TextButton(
-                        onClick = {
-                            haptics.warning()
-                            onRemoveApiKey()
-                        },
+                if (needsCloudConsent) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Remove saved key")
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Cloud AI is paused",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "Nothing is sent to Google until you review what is shared and allow it. Until then everything runs on-device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            TextButton(onClick = {
+                                haptics.click()
+                                onReviewCloudConsent()
+                            }) {
+                                Text("Review and allow")
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (hasSavedKey) {
+                        TextButton(
+                            onClick = {
+                                haptics.warning()
+                                onRemoveApiKey()
+                            },
+                        ) {
+                            Text("Remove saved key")
+                        }
+                    }
+                    if (isCloudConsentGiven) {
+                        TextButton(
+                            onClick = {
+                                haptics.warning()
+                                onWithdrawCloudConsent()
+                            },
+                        ) {
+                            Text("Withdraw cloud consent")
+                        }
                     }
                 }
 

@@ -696,13 +696,10 @@ class FinanceRepository(
             ?: return Result.failure(IllegalArgumentException("Transaction not found"))
         val body = existing.smsBody
             ?: return Result.failure(IllegalArgumentException("No SMS content available for this transaction"))
-        val apiKey = aiPreferences.apiKey.value
-        val engineMode = aiPreferences.engineMode.value
-
         val parseResult = onDeviceAiEngine.parseIncomingMessage(
             body = body,
             sender = existing.sourceSender,
-            apiKey = if (engineMode != AiEngineMode.ON_DEVICE_ONLY) apiKey else "",
+            apiKey = aiPreferences.cloudApiKeyOrBlank(),
             cloudClient = geminiApiClient,
             parser = parser,
         )
@@ -778,7 +775,8 @@ class FinanceRepository(
             )
         }
 
-        val apiKey = aiPreferences.apiKey.value
+        // Blank unless cloud use is allowed (mode + consent).
+        val apiKey = aiPreferences.cloudApiKeyOrBlank()
         val engineMode = aiPreferences.engineMode.value
         val currentBudgetLimit = currentBudget.first()?.amountLimit
 
@@ -825,7 +823,7 @@ class FinanceRepository(
             }
             AiEngineMode.CLOUD_ONLY -> {
                 if (apiKey.isBlank()) {
-                    return Result.failure(IllegalStateException("Configure your Google AI Studio API key in Settings for Cloud Mode."))
+                    return Result.failure(IllegalStateException("Cloud Mode needs a Google AI Studio API key and your consent in Settings > AI."))
                 }
                 geminiApiClient.queryRagSpendingAssistant(
                     userQuery = userQuery,
@@ -854,10 +852,8 @@ class FinanceRepository(
     }
 
     suspend fun indexTransactionEmbedding(transactionId: Long, documentText: String) {
-        val apiKey = aiPreferences.apiKey.value
-        val engineMode = aiPreferences.engineMode.value
-
-        if (apiKey.isBlank() || engineMode == AiEngineMode.ON_DEVICE_ONLY) {
+        val apiKey = aiPreferences.cloudApiKeyOrBlank()
+        if (apiKey.isBlank()) {
             return
         }
 
@@ -878,9 +874,8 @@ class FinanceRepository(
     }
 
     suspend fun indexUnembeddedTransactions(limit: Int = 15) {
-        val apiKey = aiPreferences.apiKey.value
-        val engineMode = aiPreferences.engineMode.value
-        if (apiKey.isBlank() || engineMode == AiEngineMode.ON_DEVICE_ONLY) {
+        val apiKey = aiPreferences.cloudApiKeyOrBlank()
+        if (apiKey.isBlank()) {
             return
         }
 

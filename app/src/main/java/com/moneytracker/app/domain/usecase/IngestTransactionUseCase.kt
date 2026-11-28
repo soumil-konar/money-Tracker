@@ -12,7 +12,6 @@ import com.moneytracker.app.data.db.ScheduledTransactionDao
 import com.moneytracker.app.data.db.ScheduledTransactionEntity
 import com.moneytracker.app.data.db.TransactionDao
 import com.moneytracker.app.data.db.TransactionEntity
-import com.moneytracker.app.data.local.AiEngineMode
 import com.moneytracker.app.data.local.AiPreferences
 import com.moneytracker.app.data.local.ExclusionPreferences
 import com.moneytracker.app.data.local.NotificationPreferences
@@ -295,8 +294,7 @@ class IngestTransactionUseCase(
         // Unified Ingestion Router (AI extraction as primary route: Gemini Nano -> Cloud Gemini -> Local Regex fallback)
         var detectedEngine = OnDeviceAiEngine.ENGINE_LOCAL_REGEX
         if (aiPreferences.isAiEnabled.value) {
-            val engineMode = aiPreferences.engineMode.value
-            val apiKey = if (engineMode != AiEngineMode.ON_DEVICE_ONLY) aiPreferences.apiKey.value else ""
+            val apiKey = aiPreferences.cloudApiKeyOrBlank()
 
             val parseResult = onDeviceAiEngine.parseIncomingMessage(
                 body = body,

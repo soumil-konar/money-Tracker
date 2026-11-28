@@ -106,12 +106,40 @@ class AiPreferences(
         _engineMode.value = mode
     }
 
+    // Explicit, one-time consent to send (redacted) message text to Google's Gemini API.
+    private val _isCloudConsentGiven = MutableStateFlow(
+        preferences.getBoolean(KEY_CLOUD_CONSENT, false),
+    )
+    val isCloudConsentGiven: StateFlow<Boolean> = _isCloudConsentGiven
+
+    fun setCloudConsent(given: Boolean) {
+        preferences.edit().putBoolean(KEY_CLOUD_CONSENT, given).apply()
+        _isCloudConsentGiven.value = given
+    }
+
+    /** Withdrawing consent also switches to On-Device Only so nothing is sent afterwards. */
+    fun withdrawCloudConsent() {
+        setCloudConsent(false)
+        setEngineMode(AiEngineMode.ON_DEVICE_ONLY)
+    }
+
+    /**
+     * The API key to use for a cloud call right now, or "" when cloud calls are not allowed
+     * (On-Device Only mode, or no consent yet). Every cloud call site must use this.
+     */
+    fun cloudApiKeyOrBlank(): String =
+        resolveCloudApiKey(_engineMode.value, _apiKey.value, _isCloudConsentGiven.value)
+
     companion object {
         private const val PREFS_NAME = "money_tracker_ai_prefs"
         private const val KEY_API_KEY = "ai_studio_api_key"
         private const val KEY_AI_ENABLED = "ai_parsing_enabled"
         private const val KEY_SELECTED_MODEL = "ai_selected_model"
         private const val KEY_ENGINE_MODE = "ai_engine_mode"
+        private const val KEY_CLOUD_CONSENT = "ai_cloud_consent_given"
+
+        fun resolveCloudApiKey(mode: AiEngineMode, apiKey: String, isConsentGiven: Boolean): String =
+            if (isConsentGiven) mode.cloudKeyOrBlank(apiKey) else ""
 
         // Default API key - configured by user via Settings or runtime config
         const val DEFAULT_API_KEY = ""

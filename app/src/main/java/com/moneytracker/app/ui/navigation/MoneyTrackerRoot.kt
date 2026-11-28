@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ import com.moneytracker.app.ui.components.AccountEditorDialog
 import com.moneytracker.app.ui.components.AddTransactionDialog
 import com.moneytracker.app.ui.components.BalanceProofDialog
 import com.moneytracker.app.ui.components.BudgetDialog
+import com.moneytracker.app.ui.components.CloudAiConsentDialog
 import com.moneytracker.app.ui.components.DeleteAccountDialog
 import com.moneytracker.app.ui.components.DeleteTransactionDialog
 import com.moneytracker.app.ui.components.ExportBackupPassphraseDialog
@@ -160,6 +162,10 @@ fun MoneyTrackerRoot(
     val hasSavedEmailAppPassword by viewModel.hasSavedEmailAppPassword.collectAsStateWithLifecycle()
     val areEmailCredentialsUnreadable by viewModel.areEmailCredentialsUnreadable.collectAsStateWithLifecycle()
     val isApiKeyUnreadable by viewModel.isApiKeyUnreadable.collectAsStateWithLifecycle()
+    val needsCloudConsent by viewModel.needsCloudConsent.collectAsStateWithLifecycle()
+    val isCloudConsentGiven by viewModel.isCloudConsentGiven.collectAsStateWithLifecycle()
+    // Dismissing the consent prompt hides it for this session; Settings > AI can reopen it.
+    var isCloudConsentPromptDismissed by rememberSaveable { mutableStateOf(false) }
     val emailLastSyncTimestamp by viewModel.emailLastSyncTimestamp.collectAsStateWithLifecycle()
     val emailLastSyncStatus by viewModel.emailLastSyncStatus.collectAsStateWithLifecycle()
     val isEmailSyncing by viewModel.isEmailSyncing.collectAsStateWithLifecycle()
@@ -509,6 +515,10 @@ fun MoneyTrackerRoot(
                                     aiTestStatus = aiTestStatus,
                                     onUpdateApiKey = viewModel::updateAiApiKey,
                                     onRemoveApiKey = viewModel::removeAiApiKey,
+                                    needsCloudConsent = needsCloudConsent,
+                                    isCloudConsentGiven = isCloudConsentGiven,
+                                    onReviewCloudConsent = { isCloudConsentPromptDismissed = false },
+                                    onWithdrawCloudConsent = viewModel::withdrawCloudConsent,
                                     onToggleAiEnabled = viewModel::setAiEnabled,
                                     onSelectModel = viewModel::setSelectedModel,
                                     onSelectEngineMode = viewModel::setAiEngineMode,
@@ -1089,6 +1099,14 @@ fun MoneyTrackerRoot(
             onConfirm = { newBalance, reason ->
                 viewModel.trueUpAccountBalance(account.id, newBalance, reason)
             },
+        )
+    }
+
+    if (needsCloudConsent && !isCloudConsentPromptDismissed) {
+        CloudAiConsentDialog(
+            onAccept = viewModel::acceptCloudConsent,
+            onKeepOnDevice = viewModel::declineCloudConsent,
+            onDismiss = { isCloudConsentPromptDismissed = true },
         )
     }
 
