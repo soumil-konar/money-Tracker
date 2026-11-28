@@ -1,5 +1,8 @@
 package com.moneytracker.app.ui.screen
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.moneytracker.app.ui.spokenSummary
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -915,7 +918,8 @@ fun TransactionRow(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> cardCoordinates = coords }
-            .clickable {
+            .semantics { contentDescription = transaction.spokenSummary() }
+            .clickable(onClickLabel = "Open details") {
                 haptics.click()
                 val bounds = cardCoordinates?.takeIf { it.isAttached }?.boundsInRoot()
                 onEditTransaction?.invoke(transaction, bounds)

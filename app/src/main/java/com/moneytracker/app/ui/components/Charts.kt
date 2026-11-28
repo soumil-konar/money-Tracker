@@ -1,5 +1,10 @@
 package com.moneytracker.app.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.moneytracker.app.ui.budgetSpokenSummary
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -79,7 +84,8 @@ fun BudgetGauge(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(175.dp),
+            .height(175.dp)
+            .clearAndSetSemantics { contentDescription = budgetSpokenSummary(spent, budget) },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -214,7 +220,8 @@ fun SpendingPieChart(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(190.dp),
+            .height(190.dp)
+            .semantics { contentDescription = pieChartSpokenSummary(slices) },
     ) {
         if (total <= 0.0) return@Canvas
         val progress = animatedProgress.value
@@ -331,7 +338,8 @@ fun CashflowTrendChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp),
+                .height(200.dp)
+                .semantics { contentDescription = trendChartSpokenSummary(points) },
         ) {
         if (points.isEmpty()) return@Canvas
 
@@ -406,4 +414,26 @@ fun CashflowTrendChart(
             }
         }
     }
+}
+
+/** e.g. "Spending by category: Food ₹4,200 (42%), Shopping ₹3,100 (31%), …" */
+internal fun pieChartSpokenSummary(slices: List<CategorySlice>): String {
+    val total = slices.sumOf { it.amount }
+    if (slices.isEmpty() || total <= 0.0) return "Spending by category: no spending yet"
+    return "Spending by category: " + slices.sortedByDescending { it.amount }.take(5).joinToString(", ") { slice ->
+        val percent = (slice.amount / total * 100).roundToInt()
+        "${slice.category.label} ${slice.amount.asCurrency()} ($percent%)"
+    }
+}
+
+/** e.g. "Last 7 days: spent ₹8,450, received ₹1,200. Highest spend ₹3,000 on 12 Oct" */
+internal fun trendChartSpokenSummary(points: List<TrendPoint>): String {
+    if (points.isEmpty()) return "Cashflow chart: no data yet"
+    val spent = points.sumOf { it.expense }
+    val received = points.sumOf { it.income }
+    val peak = points.maxByOrNull { it.expense }
+    val peakText = peak?.takeIf { it.expense > 0.0 }?.let {
+        ". Highest spend ${it.expense.asCurrency()} on ${it.date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}"
+    }.orEmpty()
+    return "Last ${points.size} days: spent ${spent.asCurrency()}, received ${received.asCurrency()}$peakText"
 }

@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -230,7 +233,7 @@ fun TrackerBottomBar(
 
             // 4 Navigation Tab Items
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 destinations.forEachIndexed { index, destination ->
@@ -303,9 +306,12 @@ private fun DockTabItem(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clickable(
+            // A tab, so TalkBack announces "Home, tab, selected, 1 of 4" instead of a plain button.
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Tab,
                 onClick = {
                     haptics.selection()
                     onClick()
@@ -319,7 +325,7 @@ private fun DockTabItem(
         ) {
             Icon(
                 imageVector = if (selected) destination.selectedIcon else destination.icon,
-                contentDescription = destination.label,
+                contentDescription = null, // the label Text below is read instead
                 tint = contentColor,
                 modifier = Modifier
                     .size(20.dp)
