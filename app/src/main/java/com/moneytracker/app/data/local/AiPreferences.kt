@@ -16,8 +16,15 @@ enum class AiEngineMode {
     val description: String
         get() = getDescription(Build.MODEL?.takeIf { it.isNotBlank() } ?: "Device")
 
+    /**
+     * Returns [apiKey] only when this mode is allowed to call cloud Gemini, and a blank
+     * string otherwise. Cloud call sites pass their key through this gate so that
+     * On-Device Only never sends data off the device, even when a key is saved.
+     */
+    fun cloudKeyOrBlank(apiKey: String): String = if (this == ON_DEVICE_ONLY) "" else apiKey
+
     fun getLabel(deviceModel: String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Device"): String = when (this) {
-        AUTO_PIXEL_FIRST -> "Auto ($deviceModel Local First)"
+        AUTO_PIXEL_FIRST -> "Auto ($deviceModel + Cloud)"
         ON_DEVICE_ONLY -> "On-Device Only (100% Offline)"
         CLOUD_ONLY -> "Cloud Only (Google AI Studio)"
     }
@@ -28,7 +35,7 @@ enum class AiEngineMode {
     ): String = when (this) {
         AUTO_PIXEL_FIRST -> {
             val engine = accelerator?.takeIf { it.isNotBlank() } ?: deviceModel
-            "Runs on-device via $engine first for zero latency and privacy; falls back to cloud Gemini Flash Lite when needed."
+            "Reads bank messages on-device via $engine first. When an API key is saved, the spending assistant and insights use cloud Gemini, with on-device fallback."
         }
         ON_DEVICE_ONLY -> "No data ever leaves your device. All parsing, places, and spending chat run 100% offline."
         CLOUD_ONLY -> "Processes transactions and RAG chat through Google AI Studio Gemini API."

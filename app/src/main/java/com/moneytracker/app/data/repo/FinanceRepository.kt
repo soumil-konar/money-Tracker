@@ -777,9 +777,11 @@ class FinanceRepository(
         val engineMode = aiPreferences.engineMode.value
         val currentBudgetLimit = currentBudget.first()?.amountLimit
 
+        // Retrieval gets a blank key in ON_DEVICE_ONLY so the query is never sent to the
+        // cloud embedding API. The mode branches below already route generation correctly.
         val context = ragEngine.retrieveContext(
             query = trimmedQuery,
-            apiKey = apiKey,
+            apiKey = engineMode.cloudKeyOrBlank(apiKey),
             currentBudgetLimit = currentBudgetLimit,
             allPosted = allPosted,
         )
