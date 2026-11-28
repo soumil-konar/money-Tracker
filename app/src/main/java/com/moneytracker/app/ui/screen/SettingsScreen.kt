@@ -58,6 +58,8 @@ import com.moneytracker.app.ui.haptics.LocalAppHaptics
 import com.moneytracker.app.ui.screen.settings.AboutDeviceSection
 import com.moneytracker.app.ui.screen.settings.AiSettingsSection
 import com.moneytracker.app.ui.screen.settings.BackupAndDataSection
+import com.moneytracker.app.ui.screen.settings.MessageRetentionSection
+import com.moneytracker.app.data.local.MessageRetention
 import com.moneytracker.app.ui.screen.settings.EmailSyncSection
 import com.moneytracker.app.ui.screen.settings.ExclusionKeywordsSection
 import com.moneytracker.app.ui.screen.settings.NotificationListenerSection
@@ -132,6 +134,8 @@ fun SettingsScreen(
     onTestEmailConnection: (String, String) -> Unit = { _, _ -> },
     onUpdateApiKey: (String) -> Unit = {},
     onRemoveApiKey: () -> Unit = {},
+    messageRetention: MessageRetention = MessageRetention.FOREVER,
+    onSelectMessageRetention: (MessageRetention) -> Unit = {},
     needsCloudConsent: Boolean = false,
     isCloudConsentGiven: Boolean = false,
     onReviewCloudConsent: () -> Unit = {},
@@ -477,6 +481,15 @@ fun SettingsScreen(
                     BackupAndDataSection(
                         onRequestExportBackup = onRequestExportBackup,
                         onRequestRestoreBackup = onRequestRestoreBackup,
+                    )
+                }
+            }
+
+            item {
+                MotionReveal(index = 6) {
+                    MessageRetentionSection(
+                        retention = messageRetention,
+                        onSelect = onSelectMessageRetention,
                     )
                 }
             }

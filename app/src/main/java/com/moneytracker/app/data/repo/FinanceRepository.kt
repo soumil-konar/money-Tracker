@@ -16,6 +16,7 @@ import com.moneytracker.app.data.db.TransactionEntity
 import com.moneytracker.app.data.db.TransactionRecord
 import com.moneytracker.app.data.db.cleanNote
 import com.moneytracker.app.data.db.parseEngine
+import com.moneytracker.app.data.local.MessageRetention
 import com.moneytracker.app.data.local.SetupPreferences
 import com.moneytracker.app.data.model.AccountDraft
 import com.moneytracker.app.data.model.AccountKind
@@ -629,6 +630,20 @@ class FinanceRepository(
         val targetAccountId = existing?.accountId
         transactionDao.deleteById(transactionId)
         targetAccountId?.let { reconcileSingleAccount(it) }
+    }
+
+    val messageRetention: StateFlow<MessageRetention> = setupPreferences.messageRetention
+
+    /** Saves the retention choice and applies it right away. Returns how many messages were cleared. */
+    suspend fun setMessageRetention(retention: MessageRetention): Int {
+        setupPreferences.setMessageRetention(retention)
+        return applyMessageRetention()
+    }
+
+    /** Clears original message text older than the chosen period. Does nothing for Forever. */
+    suspend fun applyMessageRetention(nowMillis: Long = System.currentTimeMillis()): Int {
+        val cutoff = setupPreferences.messageRetention.value.cutoffMillis(nowMillis) ?: return 0
+        return transactionDao.clearMessageBodiesOlderThan(cutoff)
     }
 
     /** Gives every transaction from [merchant] the same [category]. Returns how many changed. */

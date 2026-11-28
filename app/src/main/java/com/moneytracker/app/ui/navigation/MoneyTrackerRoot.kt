@@ -174,6 +174,7 @@ fun MoneyTrackerRoot(
     var isCloudConsentPromptDismissed by rememberSaveable { mutableStateOf(false) }
     val reviewTransactions by viewModel.reviewTransactions.collectAsStateWithLifecycle()
     val hasChosenPrivacyMode by viewModel.hasChosenPrivacyMode.collectAsStateWithLifecycle()
+    val messageRetention by viewModel.messageRetention.collectAsStateWithLifecycle()
     val hasSavedApiKey by viewModel.hasSavedApiKey.collectAsStateWithLifecycle()
     var showPrivacySheet by rememberSaveable { mutableStateOf(false) }
     val isCloudAiActiveNow = isCloudAiActive(engineMode, isAiEnabled, hasSavedApiKey, isCloudConsentGiven)
@@ -538,6 +539,8 @@ fun MoneyTrackerRoot(
                                     aiTestStatus = aiTestStatus,
                                     onUpdateApiKey = viewModel::updateAiApiKey,
                                     onRemoveApiKey = viewModel::removeAiApiKey,
+                                    messageRetention = messageRetention,
+                                    onSelectMessageRetention = viewModel::setMessageRetention,
                                     needsCloudConsent = needsCloudConsent,
                                     isCloudConsentGiven = isCloudConsentGiven,
                                     onReviewCloudConsent = { isCloudConsentPromptDismissed = false },

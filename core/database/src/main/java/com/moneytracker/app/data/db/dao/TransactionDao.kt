@@ -142,6 +142,19 @@ interface TransactionDao {
     @Query("UPDATE transactions SET countsTowardBudget = :countsTowardBudget WHERE id = :transactionId")
     suspend fun updateBudgetInclusion(transactionId: Long, countsTowardBudget: Boolean)
 
+    /**
+     * Removes the stored original message text from posted transactions saved before
+     * [cutoffMillis]. Items still waiting for review keep theirs (the inbox shows it as proof).
+     * The FTS update trigger re-indexes each changed row.
+     */
+    @Query(
+        """
+        UPDATE transactions SET smsBody = NULL
+        WHERE smsBody IS NOT NULL AND status = 'POSTED' AND createdAtMillis < :cutoffMillis
+        """,
+    )
+    suspend fun clearMessageBodiesOlderThan(cutoffMillis: Long): Int
+
     /** Re-categorises every transaction from [merchant] (case-insensitive). Returns rows changed. */
     @Query(
         """

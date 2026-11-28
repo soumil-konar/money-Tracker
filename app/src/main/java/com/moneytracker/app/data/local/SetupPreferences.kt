@@ -26,6 +26,17 @@ class SetupPreferences(
         preferences.edit().putBoolean(KEY_LEGACY_PURGE_COMPLETE, true).apply()
     }
 
+    // Opt-in: defaults to FOREVER, so nothing is ever deleted unless the user chooses.
+    private val _messageRetention = MutableStateFlow(
+        MessageRetention.fromName(preferences.getString(KEY_MESSAGE_RETENTION, null)),
+    )
+    val messageRetention: StateFlow<MessageRetention> = _messageRetention
+
+    fun setMessageRetention(retention: MessageRetention) {
+        preferences.edit().putString(KEY_MESSAGE_RETENTION, retention.name).apply()
+        _messageRetention.value = retention
+    }
+
     fun lastLedgerMaintenanceMillis(): Long = preferences.getLong(KEY_LAST_LEDGER_MAINTENANCE, 0L)
 
     fun markLedgerMaintenanceRun(timestampMillis: Long) {
@@ -34,6 +45,7 @@ class SetupPreferences(
 
     companion object {
         private const val KEY_LAST_LEDGER_MAINTENANCE = "last_ledger_maintenance_millis"
+        private const val KEY_MESSAGE_RETENTION = "message_retention"
         private const val PREFS_NAME = "money_tracker_preferences"
         private const val KEY_INITIAL_SETUP_COMPLETE = "initial_setup_complete"
         private const val KEY_LEGACY_PURGE_COMPLETE = "legacy_promo_purge_complete"

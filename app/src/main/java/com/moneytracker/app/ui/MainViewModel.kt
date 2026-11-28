@@ -30,6 +30,7 @@ import com.moneytracker.app.data.local.BiometricLockTimeout
 import com.moneytracker.app.data.local.HapticIntensity
 import com.moneytracker.app.data.model.TransactionDraft
 import com.moneytracker.app.data.model.TransactionFilter
+import com.moneytracker.app.data.local.MessageRetention
 import com.moneytracker.app.data.model.TransactionStatus
 import com.moneytracker.app.data.repo.FinanceRepository
 import com.moneytracker.app.data.db.canTransferToCash
@@ -844,6 +845,24 @@ class MainViewModel(
             }.onFailure {
                 emitMessage("Could not approve the review item.")
             }
+        }
+    }
+
+    val messageRetention: StateFlow<MessageRetention> = repository.messageRetention
+
+    fun setMessageRetention(retention: MessageRetention) {
+        viewModelScope.launch {
+            runCatching { repository.setMessageRetention(retention) }
+                .onSuccess { cleared ->
+                    emitMessage(
+                        when {
+                            retention == MessageRetention.FOREVER -> "Original messages are kept."
+                            cleared == 0 -> "Original messages older than ${retention.label} will be removed automatically."
+                            else -> "Removed the original text of $cleared older transactions."
+                        },
+                    )
+                }
+                .onFailure { emitMessage("Could not update the message setting.") }
         }
     }
 
