@@ -2,6 +2,53 @@
 
 Saved from the audit run on the repo at commit `10a74cb` (main). Nothing was built or run, since the dev machine has no JDK or Android SDK. Every finding comes from reading the code. Performance findings point to likely costs, not measured ones.
 
+## Status (updated after Sprint 4)
+
+All four sprints are implemented. CI is green: unit tests, debug and release (R8) builds, the 16 KB
+check, lint (report only), and an emulator smoke test of the shrunk release build.
+
+### Done (commit)
+
+| Sprint | Tickets |
+|---|---|
+| 1. Security, privacy, data integrity | ARCH-01 `a87850e`, SEC-01 `f1936a6`, PRIV-01 `f825049`, PRIV-02 `bfda1fc`, DATA-01 `518cbbb`, PLAT-01 `db127fc`, SEC-02 `1b0b71a`, SEC-03 `bcdcd87`, SEC-04 `a37e14d`, SEC-05 `90f057f`, SEC-06 `5df535e`, SEC-07 `7343eeb`, PRIV-03 `4e9a2b2` |
+| 2. Performance, platform | PERF-01 `1d39e12` (setup), PERF-02 `0b1fe3e`, PERF-03 `753e0a7`, PERF-04 `f9ed6af`, PERF-05 `226260e`, PLAT-02 `b12269e`, PLAT-03 `3f0bb27`, PLAT-05 `05c8efb` |
+| 3. UX | UX-01 `c8a1620`, UX-02 `a494e02`, UX-03 `95ad03c`, UX-04 `0da6d5e` (option A, keypad only), UX-05 `7575da1` (badge + chooser) |
+| 4. Accessibility, debt | A11Y-01 `01bfc02`, A11Y-02 `34a4c32`, UX-06 `84af631`, ARCH-02 `3ca21ad`, ARCH-04 `dbe909f` (decision: keep Double, see `docs/adr/0001`), ARCH-05 `04e1cb2`, PRIV-04 `1127b1f` (opt-in, default Forever) |
+
+### Differences from the plan
+
+- **PERF-04** was done in the data layer (one shared transaction query, bursts debounced, filtering
+  off the main thread, review list collected only when open). Moving the Settings-only flows out of
+  the root screen was not done; they rarely change.
+- **UX-05**: the privacy badge and first-run chooser are done. The 3-step onboarding rewrite was
+  skipped, because the old setup dialog never appears on its own.
+- **UX-04**: the existing editor and its open animation were kept; only the amount field became a
+  keypad.
+- **ARCH-05**: `navigation-compose` stays; Budget history still uses it.
+- **PRIV-04**: bill-reminder (scheduled transaction) text is not cleared.
+
+### Still open
+
+| Item | Notes |
+|---|---|
+| PERF-01 baseline profile | Parked by the user. Run Actions > Baseline Profile; it commits the profile and reports cold-start times. |
+| Lint enforcement | CI runs lint but never fails on it. Generate `lint-baseline.xml`, then fail on new errors. |
+| PLAT-04 | Parked. Dependency upgrades and targetSdk 36 (needed for Play Store updates). |
+| ARCH-03 | Parked. Split `MainViewModel` and `Dialogs.kt` gradually, when touching them. |
+| U4 hard-coded colours | About 470 `Color(0x...)` literals bypass the theme. No ticket yet. |
+| U5 dialogs | About 50 centred dialogs; only newer screens use bottom sheets. |
+| S11 Gmail IMAP | Not labelled "Advanced"; no advice to prefer notification capture. |
+| U8 tablets / foldables | Not handled. Low priority. |
+
+### Needs the owner
+
+- Create a release keystore and put it in `keystore.properties` or the `MT_*` CI secrets (SEC-01).
+  Enrol in Play App Signing if publishing.
+- Test on a device: smoothness after PERF-04, TalkBack, large font sizes, theme colours.
+
+---
+
 ## Inferred context
 
 - **App:** Money Tracker. A local-first personal finance tracker for India. It builds the ledger automatically from bank and UPI SMS (sideload build only), from notifications posted by payment and bank apps, and from Gmail over IMAP. On-device or cloud Gemini handles parsing and a spending assistant.
