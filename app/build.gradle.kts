@@ -54,7 +54,14 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
+            // -Pmt.debugSignRelease=true is an explicit opt-in for Baseline Profile and benchmark
+            // runs on an emulator, which need an installable release-like APK. Never use it for
+            // APKs you distribute.
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                project.hasProperty("mt.debugSignRelease") -> signingConfigs.getByName("debug")
+                else -> null
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -104,6 +111,8 @@ baselineProfile {
     // Saves generated profiles into src/main/generated/baselineProfiles
     saveInSrc = true
     automaticGenerationDuringBuild = false
+    // One profile for both flavors (they share almost all code): src/main/generated/baselineProfiles
+    mergeIntoMain = true
 }
 
 dependencies {

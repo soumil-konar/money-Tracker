@@ -12,8 +12,11 @@ import org.junit.runner.RunWith
 /**
  * Baseline Profile generator for Money Tracker.
  *
- * Captures startup bytecode and critical user journey paths (navigating to
- * transactions and scrolling Paging 3 Compose list) into baseline profiles.
+ * Captures cold startup, the Home dashboard, and switching to the Transactions tab with a
+ * Paging 3 list scroll. Run with:
+ *   ./gradlew :app:generateBaselineProfile -Pmt.debugSignRelease=true
+ * The profile is written to app/src/main/generated/baselineProfiles and should
+ * be committed.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -24,28 +27,27 @@ class BaselineProfileGenerator {
     @Test
     fun generateBaselineProfile() {
         baselineProfileRule.collect(
-            packageName = "com.moneytracker.app",
+            packageName = TARGET_PACKAGE,
+            includeInStartupProfile = true,
         ) {
-            // Cold app startup
             pressHome()
             startActivityAndWait()
+            dismissFirstRunDialogs()
 
-            // Wait for the dashboard/home content to render
+            // Wait for the dashboard to render.
             device.wait(Until.hasObject(By.text("Transactions")), 5_000)
 
-            // Navigate to the Transactions tab
+            // Switch to the Transactions tab and scroll the paged list.
             val transactionsTab = device.findObject(By.desc("Transactions"))
                 ?: device.findObject(By.text("Transactions"))
             transactionsTab?.click()
 
-            // Wait for transaction LazyColumn to appear and scroll to warm Paging 3 / Compose paths
             device.wait(Until.hasObject(By.scrollable(true)), 5_000)
-            val transactionList = device.findObject(By.scrollable(true))
-            if (transactionList != null) {
-                transactionList.setGestureMargin(device.displayWidth / 5)
-                transactionList.fling(Direction.DOWN)
+            device.findObject(By.scrollable(true))?.let { list ->
+                list.setGestureMargin(device.displayWidth / 5)
+                list.fling(Direction.DOWN)
                 device.waitForIdle()
-                transactionList.fling(Direction.UP)
+                list.fling(Direction.UP)
                 device.waitForIdle()
             }
         }
