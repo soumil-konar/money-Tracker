@@ -134,6 +134,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE occurredAtMillis >= :sinceMillis ORDER BY occurredAtMillis DESC")
     suspend fun getRecentTransactions(sinceMillis: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE occurredAtMillis BETWEEN :startMillis AND :endMillis ORDER BY occurredAtMillis DESC, id DESC")
+    suspend fun getTransactionEntitiesBetween(startMillis: Long, endMillis: Long): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(transaction: TransactionEntity): Long
 

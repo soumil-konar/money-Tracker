@@ -3,6 +3,7 @@ package com.moneytracker.app.domain.usecase
 import android.content.ContentResolver
 import android.util.Log
 import com.moneytracker.app.ai.GeminiApiClient
+import com.moneytracker.app.ai.IngestionParseResult
 import com.moneytracker.app.ai.OnDeviceAiEngine
 import com.moneytracker.app.bank.BalanceProofVerifier
 import com.moneytracker.app.bank.BankDetector
@@ -32,7 +33,15 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class SmsIngestionOutcome {
     IMPORTED,
@@ -59,14 +68,21 @@ class IngestTransactionUseCase(
     private val geminiApiClient: GeminiApiClient,
     private val reconcileLedgerUseCase: ReconcileLedgerUseCase,
     private val detectTransferPairsUseCase: DetectTransferPairsUseCase,
+    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+
+    /** Holds an AI call that outlived the inline budget, so it can enrich the row after insert. */
+    private class PendingEnrichment {
+        var job: Deferred<IngestionParseResult>? = null
+        var handedOff = false
+    }
 
     suspend fun processIncomingSms(
         sender: String,
         body: String,
         receivedAtMillis: Long,
     ): Boolean {
-        val outcome = ingestMessage(sender = sender, body = body, receivedAtMillis = receivedAtMillis)
+        val outcome = ingestMessage(sender = sender, body = body, receivedAtMillis = receivedAtMillis, deferSlowAi = true)
         return when (outcome) {
             SmsIngestionOutcome.IMPORTED,
             SmsIngestionOutcome.REVIEW,
@@ -146,7 +162,7 @@ class IngestTransactionUseCase(
         }
         val lower = combinedBody.lowercase(Locale.getDefault())
 
-        val hasMoneyIndicator = listOf("₹", "rs.", "inr", "rs ").any { it in lower }
+        val hasMoneyIndicator = NotificationSourcePolicy.hasMoneyIndicator(lower)
         val hasTransactionVerb = listOf(
             "debited", "credited", "spent", "paid", "withdrawn", "received", "deducted",
             "sent", "transferred", "successful", "purchase", "bill payment", "vpa",
@@ -190,6 +206,7 @@ class IngestTransactionUseCase(
             sender = resolvedSender,
             body = combinedBody,
             receivedAtMillis = postTimeMillis,
+            deferSlowAi = true,
         )
 
         val succeeded = when (outcome) {
@@ -245,10 +262,31 @@ class IngestTransactionUseCase(
         )
     }
 
+    /**
+     * Parses and stores one message. With [deferSlowAi] (live SMS and notifications), a usable regex
+     * result is saved when the AI takes longer than [AiEnrichment.INLINE_AI_BUDGET_MS], and the AI
+     * answer is applied to the saved row when it arrives.
+     */
     suspend fun ingestMessage(
         sender: String,
         body: String,
         receivedAtMillis: Long,
+        deferSlowAi: Boolean = false,
+    ): SmsIngestionOutcome {
+        val pending = PendingEnrichment()
+        try {
+            return ingestMessageInternal(sender, body, receivedAtMillis, deferSlowAi, pending)
+        } finally {
+            if (!pending.handedOff) pending.job?.cancel()
+        }
+    }
+
+    private suspend fun ingestMessageInternal(
+        sender: String,
+        body: String,
+        receivedAtMillis: Long,
+        deferSlowAi: Boolean,
+        pending: PendingEnrichment,
     ): SmsIngestionOutcome {
         val earlyExclusion = exclusionPreferences.findMatchedKeyword(sender, body)
         if (earlyExclusion != null) {
@@ -261,6 +299,12 @@ class IngestTransactionUseCase(
         if (promotionalReason != null) {
             Log.i("IngestTxUseCase", "Message skipped: promotional content")
             return SmsIngestionOutcome.IGNORED
+        }
+
+        // Re-fed messages (listener catch-up, repeated MessagingStyle posts) that are already stored
+        // return here, before any AI call.
+        if (receivedAtMillis > 0L && transactionDao.fingerprintExists(hashFingerprint(sender, body, receivedAtMillis))) {
+            return SmsIngestionOutcome.DUPLICATE
         }
 
         val parsedMessage = parser.parseMessage(sender = sender, body = body)
@@ -296,48 +340,72 @@ class IngestTransactionUseCase(
         if (aiPreferences.isAiEnabled.value) {
             val apiKey = aiPreferences.cloudApiKeyOrBlank()
 
-            val parseResult = onDeviceAiEngine.parseIncomingMessage(
-                body = body,
-                sender = sender,
-                apiKey = apiKey,
-                cloudClient = geminiApiClient,
-                parser = parser,
-            )
-            detectedEngine = parseResult.engine
-
-            parseResult.transaction?.let { result ->
-                if (!result.isTransaction) {
-                    // AI explicitly classified message as non-financial (OTP, spam, promo, info)
-                    return SmsIngestionOutcome.IGNORED
+            // Live messages with a usable regex parse do not wait for a slow AI: the regex row is
+            // saved and the same AI call (Gemini Nano or the cloud key) enriches it afterwards.
+            val regexUsable = deferSlowAi && !parsedMessage.shouldIgnore && parsed != null &&
+                !parsed.shouldIgnore && parsed.amount != null && parsed.direction != null
+            val parseResult = if (regexUsable) {
+                val job = backgroundScope.async {
+                    onDeviceAiEngine.parseIncomingMessage(
+                        body = body,
+                        sender = sender,
+                        apiKey = apiKey,
+                        cloudClient = geminiApiClient,
+                        parser = parser,
+                    )
                 }
-                if (result.amount != null && result.direction != null) {
-                    amount = result.amount
-                    direction = result.direction
-                    val aiMerchant = result.merchant
-                    if (!aiMerchant.isNullOrBlank()) {
-                        merchant = com.moneytracker.app.ai.MerchantSanitizer.sanitizeMerchantName(aiMerchant)
+                val inline = AiEnrichment.awaitWithinBudget(job, AiEnrichment.INLINE_AI_BUDGET_MS)
+                if (inline == null && job.isActive) {
+                    Log.i("IngestTxUseCase", "AI slower than inline budget: saving regex result first")
+                    pending.job = job
+                }
+                inline
+            } else {
+                onDeviceAiEngine.parseIncomingMessage(
+                    body = body,
+                    sender = sender,
+                    apiKey = apiKey,
+                    cloudClient = geminiApiClient,
+                    parser = parser,
+                )
+            }
+            if (parseResult != null) {
+                detectedEngine = parseResult.engine
+
+                parseResult.transaction?.let { result ->
+                    if (!result.isTransaction) {
+                        // AI explicitly classified message as non-financial (OTP, spam, promo, info)
+                        return SmsIngestionOutcome.IGNORED
                     }
-                    category = result.category
-                    accountKind = result.accountKind
-                    if (!result.institutionName.isNullOrBlank()) {
-                        institutionName = result.institutionName
-                    }
-                    if (!result.accountLastFour.isNullOrBlank()) {
-                        if (result.accountKind == AccountKind.CARD) {
-                            cardLastFour = result.accountLastFour
-                        } else {
-                            bankLastFour = result.accountLastFour
+                    if (result.amount != null && result.direction != null) {
+                        amount = result.amount
+                        direction = result.direction
+                        val aiMerchant = result.merchant
+                        if (!aiMerchant.isNullOrBlank()) {
+                            merchant = com.moneytracker.app.ai.MerchantSanitizer.sanitizeMerchantName(aiMerchant)
                         }
+                        category = result.category
+                        accountKind = result.accountKind
+                        if (!result.institutionName.isNullOrBlank()) {
+                            institutionName = result.institutionName
+                        }
+                        if (!result.accountLastFour.isNullOrBlank()) {
+                            if (result.accountKind == AccountKind.CARD) {
+                                cardLastFour = result.accountLastFour
+                            } else {
+                                bankLastFour = result.accountLastFour
+                            }
+                        }
+                        if (result.cardType != null) {
+                            cardType = result.cardType
+                        }
+                        isCardBillPayment = result.isCardBillPayment
+                        if (result.availableBalance != null) {
+                            availableBalance = result.availableBalance
+                        }
+                        note = result.detailedDescription?.takeIf { it.isNotBlank() } ?: result.placeDetail
+                        confidence = result.confidence
                     }
-                    if (result.cardType != null) {
-                        cardType = result.cardType
-                    }
-                    isCardBillPayment = result.isCardBillPayment
-                    if (result.availableBalance != null) {
-                        availableBalance = result.availableBalance
-                    }
-                    note = result.detailedDescription?.takeIf { it.isNotBlank() } ?: result.placeDetail
-                    confidence = result.confidence
                 }
             }
         }
@@ -410,7 +478,7 @@ class IngestTransactionUseCase(
                 .atZone(ZoneId.systemDefault()).toLocalDate()
                 .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val endOfDay = startOfDay + 86_400_000L
-            val dayCandidates = transactionDao.getAllTransactions().filter {
+            val dayCandidates = transactionDao.getTransactionEntitiesBetween(startOfDay, endOfDay).filter {
                 it.amount == amount && it.direction == direction &&
                     it.occurredAtMillis in startOfDay..endOfDay
             }
@@ -563,10 +631,42 @@ class IngestTransactionUseCase(
             occurredAtMillis = resolvedOccurredAt,
         )
 
+        pending.job?.let { job ->
+            pending.handedOff = true
+            val snapshot = AiEnrichment.InsertedSnapshot(resolvedMerchant, category, parsed?.countsTowardBudget ?: true)
+            backgroundScope.launch { enrichInsertedTransaction(inserted, snapshot, job) }
+        }
+
         return if (status == TransactionStatus.POSTED) {
             SmsIngestionOutcome.IMPORTED
         } else {
             SmsIngestionOutcome.REVIEW
+        }
+    }
+
+    /** Applies an AI answer that arrived after the regex row [transactionId] was saved. */
+    private suspend fun enrichInsertedTransaction(
+        transactionId: Long,
+        inserted: AiEnrichment.InsertedSnapshot,
+        job: Deferred<IngestionParseResult>,
+    ) {
+        try {
+            val result = withTimeoutOrNull(AiEnrichment.BACKGROUND_AI_CAP_MS) { job.await() }
+            if (result == null) {
+                job.cancel()
+                return
+            }
+            val current = transactionDao.getById(transactionId) ?: return
+            val updated = AiEnrichment.enrichedRow(current, inserted, result) ?: return
+            transactionDao.update(updated)
+            if (updated.status != current.status) {
+                current.accountId?.let { reconcileLedgerUseCase.reconcileSingleAccount(it) }
+            }
+            deduplicateTransactions()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.e("IngestTxUseCase", "AI enrichment failed", t)
         }
     }
 

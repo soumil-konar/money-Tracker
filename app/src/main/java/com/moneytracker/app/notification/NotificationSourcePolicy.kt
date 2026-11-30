@@ -37,6 +37,7 @@ object NotificationSourcePolicy {
     private val bareHeader = Regex("""^[A-Z0-9]{5,9}$""")
 
     private val moneyIndicators = listOf("₹", "rs.", "inr", "rs ")
+    private val compactAmount = Regex("""\b(?:rs|inr)\d""")
     private val transactionVerbs = listOf(
         "debited", "credited", "spent", "paid", "withdrawn", "received", "deducted",
         "sent", "transferred", "successful", "purchase", "bill payment", "vpa",
@@ -70,6 +71,12 @@ object NotificationSourcePolicy {
     /** Cheap check used to suggest unlisted apps to the user. Never stores the text itself. */
     fun looksLikeMoneyAlert(text: String): Boolean {
         val lower = text.lowercase(Locale.getDefault())
-        return moneyIndicators.any { it in lower } && transactionVerbs.any { it in lower }
+        return hasMoneyIndicator(text) && transactionVerbs.any { it in lower }
+    }
+
+    /** True for "₹", "Rs.", "Rs ", "INR", and amounts glued to the currency such as "Rs500" or "INR500". */
+    fun hasMoneyIndicator(text: String): Boolean {
+        val lower = text.lowercase(Locale.getDefault())
+        return moneyIndicators.any { it in lower } || compactAmount.containsMatchIn(lower)
     }
 }

@@ -210,6 +210,7 @@ class FakeTransactionDao : TransactionDao {
         allRecords.filter { it.accountId == accountId && it.status == TransactionStatus.POSTED && it.occurredAtMillis >= anchorTimeMillis }
             .sortedBy { it.occurredAtMillis }
     override suspend fun getRecentTransactions(sinceMillis: Long): List<TransactionEntity> = emptyList()
+    override suspend fun getTransactionEntitiesBetween(startMillis: Long, endMillis: Long): List<TransactionEntity> = emptyList()
     override suspend fun insert(transaction: TransactionEntity): Long = 0L
     override suspend fun updateStatus(transactionId: Long, status: String) {}
     override suspend fun updateBudgetInclusion(transactionId: Long, countsTowardBudget: Boolean) {}

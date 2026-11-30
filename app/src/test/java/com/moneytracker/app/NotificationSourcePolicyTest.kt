@@ -57,4 +57,20 @@ class NotificationSourcePolicyTest {
         assertFalse(NotificationSourcePolicy.looksLikeMoneyAlert("Rahul: see you at 8"))
         assertFalse(NotificationSourcePolicy.looksLikeMoneyAlert("Your order has shipped"))
     }
+
+    @Test
+    fun `money indicator accepts amounts with and without a separator`() {
+        assertTrue(NotificationSourcePolicy.hasMoneyIndicator("Rs500 debited from A/c XX1234"))
+        assertTrue(NotificationSourcePolicy.hasMoneyIndicator("INR500 credited"))
+        assertTrue(NotificationSourcePolicy.hasMoneyIndicator("Rs.500"))
+        assertTrue(NotificationSourcePolicy.hasMoneyIndicator("₹500"))
+        assertTrue(NotificationSourcePolicy.hasMoneyIndicator("rs 500"))
+        assertTrue(NotificationSourcePolicy.looksLikeMoneyAlert("Rs500 debited from A/c XX1234"))
+    }
+
+    @Test
+    fun `money indicator rejects text without a currency`() {
+        assertFalse(NotificationSourcePolicy.hasMoneyIndicator("Your order is ready"))
+        assertFalse(NotificationSourcePolicy.hasMoneyIndicator("users500"))
+    }
 }

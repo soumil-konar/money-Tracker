@@ -26,7 +26,7 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                withTimeoutOrNull(9000L) {
+                val completed = withTimeoutOrNull(9000L) {
                     groupedMessages.forEach { (meta, parts) ->
                         val sender = meta.first
                         val timestamp = meta.second
@@ -37,6 +37,9 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
                             receivedAtMillis = timestamp,
                         )
                     }
+                }
+                if (completed == null) {
+                    Log.w("SmsReceiver", "SMS processing timed out")
                 }
             } catch (t: Throwable) {
                 Log.e("SmsReceiver", "Error processing incoming SMS", t)

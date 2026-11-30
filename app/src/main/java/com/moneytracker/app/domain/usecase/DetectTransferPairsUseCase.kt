@@ -38,7 +38,7 @@ class DetectTransferPairsUseCase(
         val minTime = targetTx.occurredAtMillis - windowMillis
         val maxTime = targetTx.occurredAtMillis + windowMillis
 
-        val candidates = transactionDao.getAllTransactions().filter { candidate ->
+        val candidates = transactionDao.getTransactionEntitiesBetween(minTime, maxTime).filter { candidate ->
             candidate.id != targetTx.id &&
                 candidate.accountId != null &&
                 candidate.accountId != targetAccountId &&
