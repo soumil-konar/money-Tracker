@@ -34,6 +34,18 @@ class TransactionReferenceExtractorTest {
     }
 
     @Test
+    fun `sbi refno without a separator returns the digits`() {
+        val body = "Dear UPI user A/C X6009 debited by 158.00 on date 07May26 trf to ZERODHA BROKING Refno 134847343423"
+        assertEquals("134847343423", TransactionReferenceExtractor.extractReference(body))
+    }
+
+    @Test
+    fun `joined RefNo and dotted Ref No return the digits`() {
+        assertEquals("412345678901", TransactionReferenceExtractor.extractReference("UPI RefNo:412345678901"))
+        assertEquals("412345678902", TransactionReferenceExtractor.extractReference("Ref.No.412345678902"))
+    }
+
+    @Test
     fun `alphanumeric utr is returned`() {
         assertEquals(
             "HDFCN52024010112345",
