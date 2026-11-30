@@ -117,6 +117,7 @@ interface TransactionDao {
         WHERE amount = :amount
           AND direction = :direction
           AND ABS(occurredAtMillis - :occurredAtMillis) <= :timeToleranceMillis
+        ORDER BY ABS(occurredAtMillis - :occurredAtMillis) ASC, id ASC
         LIMIT 1
         """,
     )

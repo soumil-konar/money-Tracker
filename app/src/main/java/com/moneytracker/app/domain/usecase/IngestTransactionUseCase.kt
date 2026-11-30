@@ -415,9 +415,7 @@ class IngestTransactionUseCase(
                     it.occurredAtMillis in startOfDay..endOfDay
             }
             dayCandidates.firstOrNull { candidate ->
-                candidate.merchant.equals(resolvedMerchant, ignoreCase = true) ||
-                    candidate.merchant.contains(resolvedMerchant, ignoreCase = true) ||
-                    resolvedMerchant.contains(candidate.merchant, ignoreCase = true)
+                DuplicateMatchRules.isSameDayFallbackMatch(candidate.merchant, candidate.sourceSender, resolvedMerchant, sender)
             }
         }
 
@@ -443,7 +441,12 @@ class IngestTransactionUseCase(
             )
 
             if (isDuplicate) {
-                val targetAccountId = accountId ?: existingSimilar.accountId
+                val incomingAccountIsExplicit = normalizeLastFourDigits(bankLastFour) != null ||
+                    normalizeLastFourDigits(cardLastFour) != null ||
+                    normalizeInstitutionName(institutionName) != null
+                val previousAccountId = existingSimilar.accountId
+                val targetAccountId = DuplicateMatchRules.mergedAccountId(previousAccountId, accountId, incomingAccountIsExplicit)
+                val accountChanged = targetAccountId != previousAccountId
                 val newAvailableBal = if (balanceProof.isVerified) balanceProof.balance else (availableBalance ?: existingSimilar.availableBalance)
                 val targetMerchant = if ((confidence > existingSimilar.confidence || isExistingGeneric) && !isIncomingGeneric) resolvedMerchant else existingSimilar.merchant
                 val targetCategory = if (isExistingGeneric && !isIncomingGeneric) category else existingSimilar.category
@@ -480,6 +483,11 @@ class IngestTransactionUseCase(
                         isVerified = true,
                     )
                     reconcileLedgerUseCase.reconcileSingleAccount(targetAccountId)
+                } else if (accountChanged && targetAccountId != null) {
+                    reconcileLedgerUseCase.reconcileSingleAccount(targetAccountId)
+                }
+                if (accountChanged && previousAccountId != null) {
+                    reconcileLedgerUseCase.reconcileSingleAccount(previousAccountId)
                 }
                 return SmsIngestionOutcome.DUPLICATE
             }

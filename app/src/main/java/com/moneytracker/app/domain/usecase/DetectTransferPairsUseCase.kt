@@ -6,6 +6,7 @@ import com.moneytracker.app.data.db.TransactionEntity
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.parser.TransactionReferenceExtractor
 import kotlin.math.abs
 
 /**
@@ -107,11 +108,8 @@ class DetectTransferPairsUseCase(
         return pairedCount
     }
 
-    fun extractTransactionReference(body: String?): String? {
-        if (body.isNullOrBlank()) return null
-        val regex = Regex("""(?i)\b(?:upi\s*ref(?:erence)?(?:\s*no)?|rrn|utr|ref\s*no\.?|ref)[#:\s]*([0-9a-zA-Z]{6,16})\b""")
-        return regex.find(body)?.groupValues?.getOrNull(1)
-    }
+    fun extractTransactionReference(body: String?): String? =
+        TransactionReferenceExtractor.extractReference(body)
 
     private fun isInternalTransferSignal(tx1: TransactionEntity, tx2: TransactionEntity): Boolean {
         val s1 = tx1.smsBody?.lowercase() ?: ""
