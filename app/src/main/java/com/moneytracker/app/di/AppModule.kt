@@ -97,6 +97,7 @@ val useCaseModule = module {
         DetectTransferPairsUseCase(
             transactionDao = get(),
             accountDao = get(),
+            prompter = get<AppNotificationManager>(),
         )
     }
     single {
@@ -112,6 +113,7 @@ val useCaseModule = module {
             geminiApiClient = get(),
             reconcileLedgerUseCase = get(),
             detectTransferPairsUseCase = get(),
+            transferPrompter = get<AppNotificationManager>(),
         )
     }
     single {

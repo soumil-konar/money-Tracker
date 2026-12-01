@@ -9,6 +9,7 @@ import com.moneytracker.app.data.model.AccountKind
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
 import com.moneytracker.app.domain.usecase.AiEnrichment
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,12 +54,13 @@ class AiEnrichmentTest {
         direction: TransactionDirection? = TransactionDirection.DEBIT,
         confidence: Double = 0.9,
         isCardBillPayment: Boolean = false,
+        category: TransactionCategory = TransactionCategory.FOOD,
     ) = AiParsedTransaction(
         isTransaction = isTransaction,
         amount = amount,
         direction = direction,
         merchant = "SWIGGY",
-        category = TransactionCategory.FOOD,
+        category = category,
         accountKind = AccountKind.BANK,
         institutionName = "HDFC Bank",
         accountLastFour = "1234",
@@ -155,6 +157,20 @@ class AiEnrichmentTest {
         val updated = AiEnrichment.enrichedRow(row, inserted, result(aiTx(isCardBillPayment = true)))
         assertNotNull(updated)
         assertFalse(updated!!.countsTowardBudget)
+    }
+
+    @Test
+    fun `AI transfer for a plain debit becomes a payment to people that counts`() {
+        val updated = AiEnrichment.enrichedRow(row, inserted, result(aiTx(category = TransactionCategory.TRANSFER)))
+        assertNotNull(updated)
+        assertEquals(TransactionCategory.PAYMENTS_TO_PEOPLE, updated!!.category)
+        assertEquals(inserted.parsedCountsTowardBudget, updated.countsTowardBudget)
+    }
+
+    @Test
+    fun `card bill or linked transfer row is left alone`() {
+        assertNull(AiEnrichment.enrichedRow(row.copy(transferKind = TransferKind.CARD_BILL), inserted, result()))
+        assertNull(AiEnrichment.enrichedRow(row.copy(transferGroupId = 7), inserted, result()))
     }
 
     @Test

@@ -155,4 +155,105 @@ class MigrationTest {
         cursor.close()
         migratedDb.close()
     }
+
+    // ------------------------------------------------------------------ //
+    //  MIGRATION 13 → 14 : transfer pairing columns
+    // ------------------------------------------------------------------ //
+
+    @Test
+    fun migration_13_to_14_marks_old_rows_legacy() {
+        helper.createDatabase(testDbName, 13).apply {
+            execSQL(
+                """
+                INSERT INTO accounts (id, name, kind, isSystemGenerated, isRupayCreditCard,
+                    currentBalance, isBalanceVerified)
+                VALUES (1, 'TestBank', 'BANK', 0, 0, 1000.0, 0)
+                """.trimIndent(),
+            )
+            insert(
+                "transactions",
+                SQLiteDatabase.CONFLICT_NONE,
+                ContentValues().apply {
+                    put("amount", 5000.0)
+                    put("direction", "DEBIT")
+                    put("occurredAtMillis", System.currentTimeMillis())
+                    put("merchant", "Transfer")
+                    put("category", "TRANSFER")
+                    put("accountId", 1L)
+                    put("sourceSender", "AD-HDFC")
+                    put("smsBody", "Rs 5000 debited from A/c XX1234 to self")
+                    put("confidence", 0.95)
+                    put("fingerprint", "fp-legacy-001")
+                    put("status", "POSTED")
+                    put("countsTowardBudget", 0)
+                    put("createdAtMillis", System.currentTimeMillis())
+                },
+            )
+            close()
+        }
+
+        val migratedDb = helper.runMigrationsAndValidate(
+            testDbName,
+            14,
+            true,
+            FinanceDatabase.MIGRATION_13_14,
+        )
+
+        val cursor = migratedDb.query(
+            "SELECT transferState, transferKind, transferGroupId, counterpartyAccountId FROM transactions WHERE fingerprint = 'fp-legacy-001'",
+        )
+        assertEquals(1, cursor.count)
+        cursor.moveToFirst()
+        assertEquals("LEGACY", cursor.getString(cursor.getColumnIndex("transferState")))
+        assertEquals("NONE", cursor.getString(cursor.getColumnIndex("transferKind")))
+        assertTrue(cursor.isNull(cursor.getColumnIndex("transferGroupId")))
+        assertTrue(cursor.isNull(cursor.getColumnIndex("counterpartyAccountId")))
+        cursor.close()
+
+        val accountCursor = migratedDb.query("SELECT * FROM accounts WHERE id = 1")
+        assertEquals("Account row must survive migration", 1, accountCursor.count)
+        accountCursor.close()
+        migratedDb.close()
+    }
+
+    @Test
+    fun migration_13_to_14_new_rows_default_to_none() {
+        helper.createDatabase(testDbName, 13).apply {
+            execSQL(
+                """
+                INSERT INTO accounts (id, name, kind, isSystemGenerated, isRupayCreditCard,
+                    currentBalance, isBalanceVerified)
+                VALUES (1, 'TestBank', 'BANK', 0, 0, 1000.0, 0)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migratedDb = helper.runMigrationsAndValidate(
+            testDbName,
+            14,
+            true,
+            FinanceDatabase.MIGRATION_13_14,
+        )
+
+        migratedDb.execSQL(
+            """
+            INSERT INTO transactions (amount, direction, occurredAtMillis, merchant, category,
+                accountId, sourceSender, smsBody, confidence, fingerprint, status,
+                countsTowardBudget, createdAtMillis)
+            VALUES (100.0, 'DEBIT', ${System.currentTimeMillis()}, 'Zomato', 'FOOD',
+                1, 'AD-HDFC', 'You spent INR 100 at Zomato', 0.9, 'fp-new-001', 'POSTED',
+                1, ${System.currentTimeMillis()})
+            """.trimIndent(),
+        )
+        val cursor = migratedDb.query(
+            "SELECT transferState, transferKind FROM transactions WHERE fingerprint = 'fp-new-001'",
+        )
+        assertEquals(1, cursor.count)
+        cursor.moveToFirst()
+        assertEquals("NONE", cursor.getString(cursor.getColumnIndex("transferState")))
+        assertEquals("NONE", cursor.getString(cursor.getColumnIndex("transferKind")))
+        cursor.close()
+        migratedDb.close()
+    }
 }

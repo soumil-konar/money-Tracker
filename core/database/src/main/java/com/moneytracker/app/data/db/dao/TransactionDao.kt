@@ -137,6 +137,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE occurredAtMillis BETWEEN :startMillis AND :endMillis ORDER BY occurredAtMillis DESC, id DESC")
     suspend fun getTransactionEntitiesBetween(startMillis: Long, endMillis: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE transferKind = 'CARD_BILL' AND counterpartyAccountId = :cardAccountId AND occurredAtMillis <= :beforeMillis AND id != :excludeId ORDER BY occurredAtMillis DESC, id DESC LIMIT 1")
+    suspend fun getLatestCardBillBefore(cardAccountId: Long, beforeMillis: Long, excludeId: Long): TransactionEntity?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(transaction: TransactionEntity): Long
 

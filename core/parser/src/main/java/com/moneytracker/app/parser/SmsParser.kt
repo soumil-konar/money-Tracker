@@ -157,19 +157,6 @@ class SmsParser {
         "via cheq",
     )
 
-    private val selfTransferKeywords = listOf(
-        "to self",
-        "to own account",
-        "from own account",
-        "self transfer",
-        "wallet topup",
-        "wallet top-up",
-        "added to wallet",
-        "loaded to wallet",
-        "funds transfer to self",
-        "transfer to own",
-    )
-
     private val billIgnoreKeywords = listOf(
         "total amount due",
         "minimum amount due",
@@ -447,6 +434,13 @@ class SmsParser {
         if (amount == null || direction == null) {
             return ParsedSmsMessage(shouldIgnore = true)
         }
+        val isWalletTopUp = TransferSignals.isWalletTopUp(normalized)
+        val txAccountKind = TransferSignals.topUpSourceKind(
+            kind = accountKind,
+            direction = direction,
+            isWalletTopUp = isWalletTopUp,
+            hasBankEvidence = bankAccountLastFourDigits != null || institutionName != null,
+        )
 
         val merchant = when {
             isCardBillPayment -> extractCardBillMerchant(
@@ -475,11 +469,11 @@ class SmsParser {
         val accountLabel = inferAccountLabel(
             institutionName = institutionName,
             bankAccountLastFourDigits = bankAccountLastFourDigits,
-            accountKind = accountKind,
+            accountKind = txAccountKind,
             cardType = cardType,
             cardLastFourDigits = cardLastFourDigits,
         )
-        val isSelfTransfer = selfTransferKeywords.any(normalized::contains)
+        val isSelfTransfer = TransferSignals.hasSelfTransferKeyword(normalized) || isWalletTopUp
         val inferredCategory = when {
             isCardBillPayment -> TransactionCategory.TRANSFER
             isSelfTransfer -> TransactionCategory.TRANSFER
@@ -512,7 +506,7 @@ class SmsParser {
                 merchant = resolvedMerchant,
                 inferredCategory = inferredCategory,
                 accountLabel = accountLabel,
-                accountKind = accountKind,
+                accountKind = txAccountKind,
                 confidence = min(confidence, 0.98),
                 shouldIgnore = false,
                 institutionName = institutionName,
@@ -526,6 +520,7 @@ class SmsParser {
                 countsTowardBudget = countsTowardBudget,
                 availableBalance = availableBalance,
                 isAtmWithdrawal = isAtm,
+                isWalletTopUp = isWalletTopUp,
             ),
         )
     }
@@ -1016,7 +1011,9 @@ class SmsParser {
             listOf("netflix", "spotify", "prime", "youtube", "hotstar", "apple.com", "google play").any(source::contains) -> TransactionCategory.SUBSCRIPTION
             listOf("1mg", "apollo", "pharmacy", "medical", "medplus", "hospital", "doctor", "pharmeasy").any(source::contains) -> TransactionCategory.HEALTH
             listOf("amazon", "flipkart", "myntra", "shopping", "croma", "westside", "tatacliq", "tata cliq", "nykaa", "zara", "h&m", "retail").any(source::contains) -> TransactionCategory.SHOPPING
-            source.contains("upi") || source.contains("transfer") || source.contains("neft") || source.contains("imps") || source.contains("trf") -> TransactionCategory.TRANSFER
+            source.contains("upi") || source.contains("transfer") || source.contains("neft") || source.contains("imps") || source.contains("trf") -> {
+                if (direction == TransactionDirection.DEBIT) TransactionCategory.PAYMENTS_TO_PEOPLE else TransactionCategory.TRANSFER
+            }
             else -> TransactionCategory.OTHER
         }
     }

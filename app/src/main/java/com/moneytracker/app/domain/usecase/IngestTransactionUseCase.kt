@@ -25,9 +25,12 @@ import com.moneytracker.app.data.model.ScheduledTransactionKind
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
+import com.moneytracker.app.data.model.TransferState
 import com.moneytracker.app.notification.NotificationSourcePolicy
 import com.moneytracker.app.parser.PromotionalDetector
 import com.moneytracker.app.parser.SmsParser
+import com.moneytracker.app.parser.TransferSignals
 import com.moneytracker.app.sms.SmsImportManager
 import java.security.MessageDigest
 import java.time.Instant
@@ -68,6 +71,7 @@ class IngestTransactionUseCase(
     private val geminiApiClient: GeminiApiClient,
     private val reconcileLedgerUseCase: ReconcileLedgerUseCase,
     private val detectTransferPairsUseCase: DetectTransferPairsUseCase,
+    private val transferPrompter: TransferPrompter = NoOpTransferPrompter,
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
 
@@ -242,6 +246,7 @@ class IngestTransactionUseCase(
                     sender = message.sender,
                     body = message.body,
                     receivedAtMillis = message.timestampMillis,
+                    promptUser = false,
                 )
             ) {
                 SmsIngestionOutcome.IMPORTED -> imported += 1
@@ -272,10 +277,11 @@ class IngestTransactionUseCase(
         body: String,
         receivedAtMillis: Long,
         deferSlowAi: Boolean = false,
+        promptUser: Boolean = true,
     ): SmsIngestionOutcome {
         val pending = PendingEnrichment()
         try {
-            return ingestMessageInternal(sender, body, receivedAtMillis, deferSlowAi, pending)
+            return ingestMessageInternal(sender, body, receivedAtMillis, deferSlowAi, promptUser, pending)
         } finally {
             if (!pending.handedOff) pending.job?.cancel()
         }
@@ -286,6 +292,7 @@ class IngestTransactionUseCase(
         body: String,
         receivedAtMillis: Long,
         deferSlowAi: Boolean,
+        promptUser: Boolean,
         pending: PendingEnrichment,
     ): SmsIngestionOutcome {
         val earlyExclusion = exclusionPreferences.findMatchedKeyword(sender, body)
@@ -414,6 +421,19 @@ class IngestTransactionUseCase(
             return SmsIngestionOutcome.IGNORED
         }
 
+        // The AI can return TRANSFER for a payment to another person; that counts as spending.
+        category = TransferSignals.peerPaymentCategory(category, direction, isCardBillPayment, body)
+        val isWalletTopUp = TransferSignals.isWalletTopUp(body)
+        accountKind = TransferSignals.topUpSourceKind(
+            kind = accountKind,
+            direction = direction,
+            isWalletTopUp = isWalletTopUp,
+            hasBankEvidence = normalizeLastFourDigits(bankLastFour) != null || normalizeInstitutionName(institutionName) != null,
+        )
+        val walletProvider = TransferSignals.walletProvider("$sender $body")
+        // Card bill payments keep today's primary-bank routing and never ask: the card is the other party.
+        val promptForUnknown = promptUser && !isCardBillPayment && transferPrompter.canPrompt()
+
         val resolvedMerchant = merchant ?: fallbackMerchant(sender, direction)
         val merchantExclusion = exclusionPreferences.findMatchedKeyword(resolvedMerchant)
         if (merchantExclusion != null) {
@@ -463,7 +483,15 @@ class IngestTransactionUseCase(
             cardLastFourDigits = cardLastFour,
             cardType = cardType,
             isCardBillPayment = isCardBillPayment,
+            createIfMissing = !promptForUnknown,
+            walletProvider = walletProvider,
         )
+        // Only the user's own side (the account sent from, or the account that received) is asked about.
+        val unknownOwn = if (accountId == null && promptForUnknown) {
+            UnknownAccountRules.ownSide(accountKind, bankLastFour, cardLastFour)
+        } else {
+            null
+        }
 
         val balanceProof = BalanceProofVerifier.verifyBalance(sender, body, resolvedOccurredAt)
         val verifiedAvailableBalance = if (balanceProof.isVerified) balanceProof.balance else availableBalance
@@ -517,9 +545,11 @@ class IngestTransactionUseCase(
                 val accountChanged = targetAccountId != previousAccountId
                 val newAvailableBal = if (balanceProof.isVerified) balanceProof.balance else (availableBalance ?: existingSimilar.availableBalance)
                 val targetMerchant = if ((confidence > existingSimilar.confidence || isExistingGeneric) && !isIncomingGeneric) resolvedMerchant else existingSimilar.merchant
-                val targetCategory = if (isExistingGeneric && !isIncomingGeneric) category else existingSimilar.category
+                // A linked transfer leg keeps its TRANSFER category and budget flag.
+                val keepTransferLink = existingSimilar.transferState == TransferState.CONFIRMED
+                val targetCategory = if (isExistingGeneric && !isIncomingGeneric && !keepTransferLink) category else existingSimilar.category
                 val targetNote = if (isExistingGeneric && !isIncomingGeneric) (note ?: existingSimilar.note) else existingSimilar.note
-                val targetCountsTowardBudget = if (isExistingGeneric && !isIncomingGeneric) {
+                val targetCountsTowardBudget = if (isExistingGeneric && !isIncomingGeneric && !keepTransferLink) {
                     if (isCardBillPayment || targetCategory == TransactionCategory.TRANSFER) false else (parsed?.countsTowardBudget ?: true)
                 } else {
                     existingSimilar.countsTowardBudget
@@ -557,8 +587,25 @@ class IngestTransactionUseCase(
                 if (accountChanged && previousAccountId != null) {
                     reconcileLedgerUseCase.reconcileSingleAccount(previousAccountId)
                 }
+                detectTransferPairsUseCase.detectAndLinkTransferPair(existingSimilar.id)
                 return SmsIngestionOutcome.DUPLICATE
             }
+        }
+
+        // The wallet app's "added to wallet" message for a top-up the app already moved into the wallet.
+        if (isWalletTopUp && direction == TransactionDirection.CREDIT && accountId != null &&
+            accountDao.findById(accountId)?.kind == AccountKind.WALLET &&
+            WalletTopUpRules.isCoveredBySyntheticLeg(
+                amount = amount,
+                occurredAtMillis = resolvedOccurredAt,
+                walletId = accountId,
+                nearby = transactionDao.getTransactionEntitiesBetween(
+                    resolvedOccurredAt - WalletTopUpRules.WINDOW_MS,
+                    resolvedOccurredAt + WalletTopUpRules.WINDOW_MS,
+                ),
+            )
+        ) {
+            return SmsIngestionOutcome.DUPLICATE
         }
 
         val status = if (confidence >= 0.7 && detectedEngine != OnDeviceAiEngine.ENGINE_DEGRADED_MANUAL) {
@@ -620,7 +667,20 @@ class IngestTransactionUseCase(
             } else {
                 reconcileLedgerUseCase.reconcileSingleAccount(accountId)
             }
-            detectTransferPairsUseCase.detectAndLinkTransferPair(inserted)
+        }
+
+        applyTransferRules(inserted, isCardBillPayment, cardLastFour, isWalletTopUp, walletProvider)
+        unknownOwn?.let { (kind, lastFour) ->
+            transferPrompter.askAddAccount(
+                UnknownAccountPrompt(
+                    transactionId = inserted,
+                    amount = amount,
+                    direction = direction,
+                    lastFour = lastFour,
+                    kind = kind,
+                    institutionName = normalizeInstitutionName(institutionName),
+                ),
+            )
         }
 
         matchAndLinkBillPayment(
@@ -667,6 +727,83 @@ class IngestTransactionUseCase(
             throw e
         } catch (t: Throwable) {
             Log.e("IngestTxUseCase", "AI enrichment failed", t)
+        }
+    }
+
+    /** Re-runs top-up handling and pairing for a row that just got its account from an unknown-account prompt. */
+    suspend fun applyTransferRulesAfterAccountAdded(transactionId: Long) {
+        val row = transactionDao.getById(transactionId) ?: return
+        val body = row.smsBody.orEmpty()
+        // Card bill payments never ask about an account, so they never reach here.
+        applyTransferRules(
+            transactionId = row.id,
+            isCardBillPayment = false,
+            cardLastFour = null,
+            isWalletTopUp = TransferSignals.isWalletTopUp(body),
+            walletProvider = TransferSignals.walletProvider("${row.sourceSender} $body"),
+        )
+    }
+
+    private suspend fun applyTransferRules(
+        transactionId: Long,
+        isCardBillPayment: Boolean,
+        cardLastFour: String?,
+        isWalletTopUp: Boolean,
+        walletProvider: TransferSignals.WalletProvider?,
+    ) {
+        val row = transactionDao.getById(transactionId) ?: return
+        when {
+            isCardBillPayment -> recordCardBillPayment(row, cardLastFour)
+            isWalletTopUp && row.accountId != null -> recordWalletTopUp(row, walletProvider)
+            row.accountId != null -> detectTransferPairsUseCase.detectAndLinkTransferPair(row.id)
+        }
+    }
+
+    /** A card bill payment is a transfer; bill money the app did not see spent becomes "Untracked card spending". */
+    private suspend fun recordCardBillPayment(row: TransactionEntity, cardLastFour: String?) {
+        val card = normalizeLastFourDigits(cardLastFour)?.let {
+            findConfiguredCardAccount(accountDao.getAccounts(), it, null, null)
+        }
+        val bill = row.copy(transferKind = TransferKind.CARD_BILL, counterpartyAccountId = card?.id)
+        transactionDao.update(bill)
+        if (card == null || bill.status != TransactionStatus.POSTED) return
+
+        val previous = transactionDao.getLatestCardBillBefore(card.id, bill.occurredAtMillis, bill.id)
+        val rows = previous?.let {
+            transactionDao.getTransactionEntitiesBetween(it.occurredAtMillis, bill.occurredAtMillis)
+        }.orEmpty()
+        val untracked = CardBillMath.untrackedAmount(bill, previous, card.id, rows) ?: return
+        val inserted = transactionDao.insert(CardBillMath.untrackedRow(bill, card.id, untracked, bill.amount - untracked))
+        if (inserted != -1L) reconcileLedgerUseCase.reconcileSingleAccount(card.id)
+    }
+
+    /** Bank to wallet top-up: move the money into the wallet account instead of counting it as spending. */
+    private suspend fun recordWalletTopUp(row: TransactionEntity, walletProvider: TransferSignals.WalletProvider?) {
+        val account = row.accountId?.let { accountDao.findById(it) } ?: return
+        when {
+            row.direction == TransactionDirection.DEBIT && account.kind != AccountKind.WALLET &&
+                row.status == TransactionStatus.POSTED -> {
+                val walletId = walletProvider?.let { resolveWalletAccount(it) }
+                    ?: resolveAccount(name = "Wallet", kind = AccountKind.WALLET)
+                val walletName = accountDao.findById(walletId)?.name ?: "Wallet"
+                val nearby = transactionDao.getTransactionEntitiesBetween(
+                    row.occurredAtMillis - WalletTopUpRules.WINDOW_MS,
+                    row.occurredAtMillis + WalletTopUpRules.WINDOW_MS,
+                )
+                val credit = WalletTopUpRules.findCreditLeg(row, walletId, nearby)
+                transactionDao.update(WalletTopUpRules.linkedDebit(row, walletId))
+                if (credit != null) {
+                    transactionDao.update(WalletTopUpRules.linkedCredit(credit, row))
+                } else {
+                    transactionDao.insert(WalletTopUpRules.syntheticCredit(row, walletId, walletName, account.name))
+                }
+                reconcileLedgerUseCase.reconcileSingleAccount(walletId)
+            }
+
+            row.direction == TransactionDirection.CREDIT && account.kind == AccountKind.WALLET ->
+                transactionDao.update(row.copy(transferKind = TransferKind.WALLET_TOPUP))
+
+            else -> detectTransferPairsUseCase.detectAndLinkTransferPair(row.id)
         }
     }
 
@@ -786,6 +923,8 @@ class IngestTransactionUseCase(
         cardLastFourDigits: String?,
         cardType: CardType?,
         isCardBillPayment: Boolean,
+        createIfMissing: Boolean = true,
+        walletProvider: TransferSignals.WalletProvider? = null,
     ): Long? {
         val existingAccounts = accountDao.getAccounts()
         val normalizedInstitution = normalizeInstitutionName(institutionName)
@@ -835,7 +974,7 @@ class IngestTransactionUseCase(
                 } else {
                     findPrimaryBankAccount(existingAccounts, normalizedInstitution)
                 }
-                bankAccount?.id ?: resolveAccount(
+                bankAccount?.id ?: resolveAccountOrNull(
                     name = accountLabel ?: defaultAccountName(
                         kind = AccountKind.BANK,
                         institutionName = normalizedInstitution,
@@ -844,10 +983,11 @@ class IngestTransactionUseCase(
                     kind = AccountKind.BANK,
                     institutionName = normalizedInstitution,
                     lastFourDigits = normalizedBankLastFour,
+                    createIfMissing = createIfMissing || normalizedBankLastFour == null,
                 )
             }
 
-            AccountKind.CARD -> resolveAccount(
+            AccountKind.CARD -> resolveAccountOrNull(
                 name = accountLabel ?: defaultAccountName(
                     kind = AccountKind.CARD,
                     institutionName = normalizedInstitution,
@@ -858,9 +998,14 @@ class IngestTransactionUseCase(
                 institutionName = normalizedInstitution,
                 cardType = cardType,
                 lastFourDigits = normalizedLastFour,
+                createIfMissing = createIfMissing || normalizedLastFour == null,
             )
 
-            AccountKind.WALLET,
+            AccountKind.WALLET -> walletProvider?.let { resolveWalletAccount(it) } ?: resolveAccount(
+                name = accountLabel ?: defaultAccountName(effectiveKind),
+                kind = effectiveKind,
+            )
+
             AccountKind.UPI,
             AccountKind.CASH -> resolveAccount(
                 name = accountLabel ?: defaultAccountName(effectiveKind),
@@ -875,7 +1020,31 @@ class IngestTransactionUseCase(
         institutionName: String? = null,
         cardType: CardType? = null,
         lastFourDigits: String? = null,
-    ): Long {
+    ): Long = resolveAccountOrNull(name, kind, institutionName, cardType, lastFourDigits, createIfMissing = true)
+        ?: error("account insert failed")
+
+    /** The first wallet account for this provider, created when a top-up or wallet payment is first seen. */
+    suspend fun resolveWalletAccount(provider: TransferSignals.WalletProvider): Long {
+        accountDao.getAccounts().firstOrNull {
+            it.kind == AccountKind.WALLET && it.name.contains(provider.keyword, ignoreCase = true)
+        }?.let { return it.id }
+        return accountDao.insert(
+            AccountEntity(name = provider.accountName, kind = AccountKind.WALLET, isSystemGenerated = true),
+        )
+    }
+
+    /**
+     * Finds or hydrates the account. With [createIfMissing] false, an account named by its last-4
+     * that is not in the app returns null so the user can be asked about it.
+     */
+    private suspend fun resolveAccountOrNull(
+        name: String,
+        kind: AccountKind,
+        institutionName: String? = null,
+        cardType: CardType? = null,
+        lastFourDigits: String? = null,
+        createIfMissing: Boolean,
+    ): Long? {
         val normalizedInstitution = normalizeInstitutionName(institutionName)
         val normalizedLastFour = normalizeLastFourDigits(lastFourDigits)
         val existingAccounts = accountDao.getAccounts()
@@ -885,7 +1054,7 @@ class IngestTransactionUseCase(
                 BankDetector.isLegitimateBank(name) ||
                 existingAccounts.any { it.kind == AccountKind.BANK && it.name.equals(name, ignoreCase = true) }
 
-            if (!isLegitBank) {
+            if (!isLegitBank && (createIfMissing || normalizedLastFour == null)) {
                 val primary = findPrimaryBankAccount(existingAccounts, null)
                 if (primary != null) return primary.id
             }
@@ -935,6 +1104,7 @@ class IngestTransactionUseCase(
             }
             return existing.id
         }
+        if (!createIfMissing) return null
 
         return accountDao.insert(
             AccountEntity(
@@ -1119,6 +1289,7 @@ class IngestTransactionUseCase(
             transactionDao.getAllTransactions()
         }
         val duplicatesToDelete = mutableListOf<Long>()
+        val upgradedIds = mutableListOf<Long>()
         val seen = mutableListOf<TransactionEntity>()
 
         for (tx in candidates) {
@@ -1156,14 +1327,26 @@ class IngestTransactionUseCase(
                     (hasGenericPlaceholder && (sameAccount || existing.accountId == null || tx.accountId == null || senderMatch))
             }
 
-            if (matchingExisting != null) {
+            val sweepDelete = matchingExisting?.let {
+                DuplicateMatchRules.sweepDelete(it.transferGroupId != null, tx.transferGroupId != null)
+            }
+            if (matchingExisting != null && sweepDelete == DuplicateMatchRules.SweepDelete.NONE) {
+                // Both copies are transfer legs: deleting either would leave a dangling link.
+                seen.add(tx)
+            } else if (matchingExisting != null && sweepDelete == DuplicateMatchRules.SweepDelete.EXISTING) {
+                duplicatesToDelete.add(matchingExisting.id)
+                seen.remove(matchingExisting)
+                seen.add(tx)
+            } else if (matchingExisting != null) {
                 // If existing has a generic merchant name and tx has a specific one, upgrade existing!
                 if (isGenericMerchant(matchingExisting.merchant) && !isGenericMerchant(tx.merchant)) {
+                    // A linked transfer leg keeps its TRANSFER category and budget flag.
+                    val keepTransferLink = matchingExisting.transferState == TransferState.CONFIRMED
                     val upgraded = matchingExisting.copy(
                         merchant = tx.merchant,
-                        category = tx.category,
+                        category = if (keepTransferLink) matchingExisting.category else tx.category,
                         note = tx.note ?: matchingExisting.note,
-                        countsTowardBudget = tx.countsTowardBudget,
+                        countsTowardBudget = if (keepTransferLink) matchingExisting.countsTowardBudget else tx.countsTowardBudget,
                         accountId = tx.accountId ?: matchingExisting.accountId,
                         availableBalance = tx.availableBalance ?: matchingExisting.availableBalance,
                         confidence = maxOf(matchingExisting.confidence, tx.confidence),
@@ -1171,6 +1354,7 @@ class IngestTransactionUseCase(
                         sourceSender = if (tx.sourceSender.contains("BK", ignoreCase = true) || tx.sourceSender.contains("BANK", ignoreCase = true)) tx.sourceSender else matchingExisting.sourceSender,
                     )
                     transactionDao.update(upgraded)
+                    upgradedIds.add(upgraded.id)
                     seen.remove(matchingExisting)
                     seen.add(upgraded)
                 }
@@ -1182,6 +1366,10 @@ class IngestTransactionUseCase(
 
         duplicatesToDelete.forEach { id ->
             transactionDao.deleteById(id)
+        }
+        // An upgraded row may now carry the reference or account that pairs it with its other leg.
+        upgradedIds.filterNot { it in duplicatesToDelete }.forEach { id ->
+            detectTransferPairsUseCase.detectAndLinkTransferPair(id)
         }
         return duplicatesToDelete.size
     }

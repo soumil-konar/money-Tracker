@@ -26,6 +26,7 @@ class LedgerMaintenanceWorker(
 
     override suspend fun doWork(): Result {
         repository.bootstrap()
+        repository.reconcileTransferPairs()
         // Opt-in privacy cleanup; a no-op while the setting is Forever.
         repository.applyMessageRetention()
         setupPreferences.markLedgerMaintenanceRun(System.currentTimeMillis())

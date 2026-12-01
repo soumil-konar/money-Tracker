@@ -7,6 +7,8 @@ import com.moneytracker.app.data.db.TransactionEntity
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
+import com.moneytracker.app.parser.TransferSignals
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
@@ -50,6 +52,8 @@ internal object AiEnrichment {
         result: IngestionParseResult,
     ): TransactionEntity? {
         if (current.merchant != inserted.merchant || current.category != inserted.category) return null
+        // Linked or suspected transfers, card bills and wallet top-ups keep what the transfer rules set.
+        if (current.transferGroupId != null || current.transferKind != TransferKind.NONE) return null
         if (result.engine == OnDeviceAiEngine.ENGINE_LOCAL_REGEX ||
             result.engine == OnDeviceAiEngine.ENGINE_DEGRADED_MANUAL
         ) {
@@ -72,7 +76,13 @@ internal object AiEnrichment {
             ?.let(MerchantSanitizer::sanitizeMerchantName)
             ?.takeIf { it.isNotBlank() }
             ?: current.merchant
-        val countsTowardBudget = if (tx.isCardBillPayment || tx.category == TransactionCategory.TRANSFER) {
+        val category = TransferSignals.peerPaymentCategory(
+            tx.category,
+            current.direction,
+            tx.isCardBillPayment,
+            current.smsBody.orEmpty(),
+        )
+        val countsTowardBudget = if (tx.isCardBillPayment || category == TransactionCategory.TRANSFER) {
             false
         } else {
             inserted.parsedCountsTowardBudget
@@ -86,7 +96,7 @@ internal object AiEnrichment {
 
         return current.copy(
             merchant = merchant,
-            category = tx.category,
+            category = category,
             countsTowardBudget = countsTowardBudget,
             note = note,
             confidence = tx.confidence,

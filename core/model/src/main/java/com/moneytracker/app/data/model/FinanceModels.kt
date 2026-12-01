@@ -40,9 +40,11 @@ data class TransactionCategory(
         val BILLS = TransactionCategory("BILLS", "Bills")
         val SHOPPING = TransactionCategory("SHOPPING", "Shopping")
         val TRANSFER = TransactionCategory("TRANSFER", "Transfer")
+        val PAYMENTS_TO_PEOPLE = TransactionCategory("PAYMENTS_TO_PEOPLE", "Payments to people")
         val SALARY = TransactionCategory("SALARY", "Salary")
         val SUBSCRIPTION = TransactionCategory("SUBSCRIPTION", "Subscription")
         val HEALTH = TransactionCategory("HEALTH", "Health")
+        val UNTRACKED_CARD_SPENDING = TransactionCategory("UNTRACKED_CARD_SPENDING", "Untracked card spending")
         val OTHER = TransactionCategory("OTHER", "Other")
 
         val defaultCategories = listOf(
@@ -51,9 +53,11 @@ data class TransactionCategory(
             BILLS,
             SHOPPING,
             TRANSFER,
+            PAYMENTS_TO_PEOPLE,
             SALARY,
             SUBSCRIPTION,
             HEALTH,
+            UNTRACKED_CARD_SPENDING,
             OTHER,
         )
 
@@ -136,6 +140,21 @@ enum class AccountKind {
     CASH,
 }
 
+enum class TransferState {
+    NONE,
+    SUSPECTED,
+    CONFIRMED,
+    REJECTED,
+    LEGACY,
+}
+
+enum class TransferKind {
+    NONE,
+    SELF,
+    CARD_BILL,
+    WALLET_TOPUP,
+}
+
 enum class CardType(val label: String) {
     CREDIT("Credit card"),
     DEBIT("Debit card"),
@@ -191,6 +210,7 @@ data class ParsedSmsTransaction(
     val countsTowardBudget: Boolean = true,
     val availableBalance: Double? = null,
     val isAtmWithdrawal: Boolean = false,
+    val isWalletTopUp: Boolean = false,
 )
 
 data class ParsedScheduledTransaction(

@@ -623,6 +623,7 @@ class FinanceRepository(
         val existing = transactionDao.getById(transactionId)
         transactionDao.updateStatus(transactionId, TransactionStatus.POSTED.name)
         existing?.accountId?.let { reconcileSingleAccount(it) }
+        detectTransferPairsUseCase.detectAndLinkTransferPair(transactionId)
     }
 
     suspend fun deleteTransaction(transactionId: Long) {
@@ -1242,6 +1243,58 @@ class FinanceRepository(
 
     suspend fun reconcileTransferPairs(): Int =
         detectTransferPairsUseCase.reconcileTransferPairs()
+
+    suspend fun confirmTransfer(debitId: Long, creditId: Long): Boolean {
+        val linked = detectTransferPairsUseCase.confirmSuspected(debitId, creditId)
+        notifyWidgetUpdate()
+        return linked
+    }
+
+    suspend fun rejectTransfer(debitId: Long, creditId: Long) {
+        detectTransferPairsUseCase.rejectSuspected(debitId, creditId)
+        notifyWidgetUpdate()
+    }
+
+    suspend fun undoTransfer(
+        debitId: Long,
+        creditId: Long,
+        debitCategory: String,
+        debitCounts: Boolean,
+        creditCategory: String,
+        creditCounts: Boolean,
+    ): Boolean {
+        val restored = detectTransferPairsUseCase.undoLink(
+            debitId, creditId, debitCategory, debitCounts, creditCategory, creditCounts,
+        )
+        notifyWidgetUpdate()
+        return restored
+    }
+
+    /** The user tapped Add on an unknown-account prompt: create (or reuse) the account named with its last 4 digits. */
+    suspend fun addAccountFromPrompt(
+        transactionId: Long,
+        lastFour: String,
+        kind: AccountKind,
+        institutionName: String?,
+    ): Long {
+        val existingAccount = accountDao.getAccounts().firstOrNull { it.kind == kind && it.lastFourDigits == lastFour }
+        val accountId = existingAccount?.id ?: accountDao.insert(
+            AccountEntity(
+                name = "••$lastFour",
+                kind = kind,
+                institutionName = institutionName,
+                lastFourDigits = lastFour,
+            ),
+        )
+        val tx = transactionDao.getById(transactionId)
+        if (tx != null && tx.accountId == null) {
+            transactionDao.update(tx.copy(accountId = accountId))
+        }
+        reconcileSingleAccount(accountId)
+        ingestTransactionUseCase.applyTransferRulesAfterAccountAdded(transactionId)
+        notifyWidgetUpdate()
+        return accountId
+    }
 
     suspend fun getDailyRecapData(referenceMillis: Long = System.currentTimeMillis()): com.moneytracker.app.data.model.DailyRecapData =
         generateSpendingInsightsUseCase.getDailyRecapData(referenceMillis)

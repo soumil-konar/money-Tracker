@@ -26,7 +26,9 @@ class CustomCategoryAndThemeColorsTest {
         assertEquals("Subscription", TransactionCategory.SUBSCRIPTION.label)
         assertEquals("Health", TransactionCategory.HEALTH.label)
         assertEquals("Other", TransactionCategory.OTHER.label)
-        assertEquals(9, TransactionCategory.defaultCategories.size)
+        assertEquals("Payments to people", TransactionCategory.PAYMENTS_TO_PEOPLE.label)
+        assertEquals("Untracked card spending", TransactionCategory.UNTRACKED_CARD_SPENDING.label)
+        assertEquals(11, TransactionCategory.defaultCategories.size)
     }
 
     @Test

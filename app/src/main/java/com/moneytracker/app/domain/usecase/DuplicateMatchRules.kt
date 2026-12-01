@@ -41,4 +41,13 @@ internal object DuplicateMatchRules {
         if (incomingAccountId == null) return existingAccountId
         return if (incomingAccountIsExplicit) incomingAccountId else existingAccountId
     }
+
+    enum class SweepDelete { INCOMING, EXISTING, NONE }
+
+    /** The sweep never deletes a row that is linked as a transfer leg, so links never dangle. */
+    fun sweepDelete(existingLinked: Boolean, incomingLinked: Boolean): SweepDelete = when {
+        existingLinked && incomingLinked -> SweepDelete.NONE
+        incomingLinked -> SweepDelete.EXISTING
+        else -> SweepDelete.INCOMING
+    }
 }

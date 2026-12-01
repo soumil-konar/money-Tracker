@@ -1,6 +1,7 @@
 package com.moneytracker.app
 
 import com.moneytracker.app.notification.AppNotificationManager
+import com.moneytracker.app.notification.TransferActionReceiver
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,5 +26,13 @@ class AppNotificationManagerTest {
         assertEquals(1001, AppNotificationManager.NOTIFICATION_ID_DAILY_RECAP)
         assertEquals(2000, AppNotificationManager.NOTIFICATION_ID_BUDGET_BASE)
         assertEquals(3000, AppNotificationManager.NOTIFICATION_ID_BILL_BASE)
+        assertEquals(400_000, AppNotificationManager.NOTIFICATION_ID_TRANSFER_BASE)
+        assertEquals(500_000, AppNotificationManager.NOTIFICATION_ID_ACCOUNT_BASE)
+    }
+
+    @Test
+    fun `transfer channel and receiver actions are distinct`() {
+        assertEquals("channel_transfers", AppNotificationManager.CHANNEL_TRANSFERS)
+        assertEquals(5, TransferActionReceiver.ACTIONS.size)
     }
 }

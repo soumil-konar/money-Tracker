@@ -1,109 +1,103 @@
 package com.moneytracker.app.domain.usecase
 
 import com.moneytracker.app.data.db.AccountDao
+import com.moneytracker.app.data.db.AccountEntity
 import com.moneytracker.app.data.db.TransactionDao
 import com.moneytracker.app.data.db.TransactionEntity
 import com.moneytracker.app.data.model.TransactionCategory
-import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
+import com.moneytracker.app.data.model.TransferState
 import com.moneytracker.app.parser.TransactionReferenceExtractor
-import kotlin.math.abs
 
 /**
- * Scans and correlates simultaneous debit/credit transaction pairs within temporal windows,
- * updating countsTowardBudget = false to eliminate budget distortion.
+ * Links the debit and credit of a self-transfer between two of the user's own accounts.
+ * A sure pair is linked at once (with an Undo notification); a likely pair is asked about.
+ * Rows from before the v14 update are LEGACY and never touched.
  */
 class DetectTransferPairsUseCase(
     private val transactionDao: TransactionDao,
     private val accountDao: AccountDao,
+    private val prompter: TransferPrompter = NoOpTransferPrompter,
 ) {
 
     suspend fun detectAndLinkTransferPair(targetTxId: Long): Boolean {
         val targetTx = transactionDao.getById(targetTxId) ?: return false
-        val targetAccountId = targetTx.accountId ?: return false
-        val targetAmount = targetTx.amount
-
-        if (targetAmount <= 0.0) return false
-
         val accounts = accountDao.getAccounts().associateBy { it.id }
-        if (!accounts.containsKey(targetAccountId)) return false
+        val t = targetTx.occurredAtMillis
+        val nearby = transactionDao.getTransactionEntitiesBetween(
+            t - TransferPairing.REF_WINDOW_MS,
+            t + TransferPairing.REF_WINDOW_MS,
+        )
+        val decision = TransferPairing.decide(targetTx, accounts, nearby) ?: return false
+        val (debit, credit) = TransferPairing.debitAndCredit(targetTx, decision.candidate)
 
-        val oppositeDirection = if (targetTx.direction == TransactionDirection.DEBIT) {
-            TransactionDirection.CREDIT
-        } else {
-            TransactionDirection.DEBIT
-        }
-
-        val windowMillis = 5 * 60 * 1000L // 5 minutes window
-        val minTime = targetTx.occurredAtMillis - windowMillis
-        val maxTime = targetTx.occurredAtMillis + windowMillis
-
-        val candidates = transactionDao.getTransactionEntitiesBetween(minTime, maxTime).filter { candidate ->
-            candidate.id != targetTx.id &&
-                candidate.accountId != null &&
-                candidate.accountId != targetAccountId &&
-                candidate.direction == oppositeDirection &&
-                abs(candidate.amount - targetAmount) < 0.01 &&
-                candidate.occurredAtMillis in minTime..maxTime &&
-                candidate.status == TransactionStatus.POSTED
-        }
-
-        if (candidates.isEmpty()) return false
-
-        val targetRef = extractTransactionReference(targetTx.smsBody)
-
-        val bestCandidate = candidates.firstOrNull { candidate ->
-            val candidateRef = extractTransactionReference(candidate.smsBody)
-            if (targetRef != null && candidateRef != null && targetRef.equals(candidateRef, ignoreCase = true)) {
+        return when (decision.state) {
+            TransferState.CONFIRMED -> {
+                link(debit, credit, accounts)
+                if (prompter.canPrompt()) prompter.showLinkedTransfer(prompt(debit, credit, accounts))
                 true
-            } else {
-                isInternalTransferSignal(targetTx, candidate)
             }
-        } ?: if (candidates.size == 1 && isGenericTransferContext(targetTx, candidates.first())) candidates.first() else null
-
-        if (bestCandidate != null) {
-            val (debitTx, creditTx) = if (targetTx.direction == TransactionDirection.DEBIT) {
-                targetTx to bestCandidate
-            } else {
-                bestCandidate to targetTx
+            TransferState.SUSPECTED -> {
+                if (!prompter.canPrompt()) return false
+                val (suspectedDebit, suspectedCredit) = TransferPairing.suspected(debit, credit)
+                transactionDao.update(suspectedDebit)
+                transactionDao.update(suspectedCredit)
+                prompter.askIsTransfer(prompt(debit, credit, accounts))
+                true
             }
-            val debitAccountName = accounts[debitTx.accountId]?.name ?: "Account"
-            val creditAccountName = accounts[creditTx.accountId]?.name ?: "Account"
-
-            transactionDao.update(
-                debitTx.copy(
-                    category = TransactionCategory.TRANSFER,
-                    countsTowardBudget = false,
-                    note = debitTx.note ?: "Internal transfer to $creditAccountName",
-                ),
-            )
-
-            transactionDao.update(
-                creditTx.copy(
-                    category = TransactionCategory.TRANSFER,
-                    countsTowardBudget = false,
-                    note = creditTx.note ?: "Internal transfer from $debitAccountName",
-                ),
-            )
-
-            return true
+            else -> false
         }
-
-        return false
     }
 
-    suspend fun reconcileTransferPairs(): Int {
-        val allTxs = transactionDao.getAllTransactions()
-            .filter { it.accountId != null && it.status == TransactionStatus.POSTED }
+    /** The user tapped Yes on a "Is this a transfer?" notification. */
+    suspend fun confirmSuspected(debitId: Long, creditId: Long): Boolean {
+        val debit = transactionDao.getById(debitId) ?: return false
+        val credit = transactionDao.getById(creditId) ?: return false
+        if (!isSuspectedLeg(debit, debitId) || !isSuspectedLeg(credit, debitId)) return false
+        link(debit, credit, accountDao.getAccounts().associateBy { it.id })
+        return true
+    }
+
+    /** The user tapped No: keep both legs as they were and never suggest this pair again. */
+    suspend fun rejectSuspected(debitId: Long, creditId: Long) {
+        listOf(debitId, creditId).forEach { id ->
+            val tx = transactionDao.getById(id) ?: return@forEach
+            if (isSuspectedLeg(tx, debitId)) transactionDao.update(TransferPairing.rejected(tx))
+        }
+    }
+
+    /** The user tapped Undo on an automatic link: restore both legs and never link them again. */
+    suspend fun undoLink(
+        debitId: Long,
+        creditId: Long,
+        debitCategory: String,
+        debitCounts: Boolean,
+        creditCategory: String,
+        creditCounts: Boolean,
+    ): Boolean {
+        val debit = transactionDao.getById(debitId) ?: return false
+        val credit = transactionDao.getById(creditId) ?: return false
+        if (!isLinkedSelfLeg(debit, debitId) || !isLinkedSelfLeg(credit, debitId)) return false
+        transactionDao.update(restore(debit, debitCategory, debitCounts))
+        transactionDao.update(restore(credit, creditCategory, creditCounts))
+        return true
+    }
+
+    suspend fun reconcileTransferPairs(windowDays: Int = 14): Int {
+        val since = System.currentTimeMillis() - windowDays * 24L * 60 * 60 * 1000
+        val candidates = transactionDao.getRecentTransactions(since)
+            .filter {
+                it.accountId != null &&
+                    it.status == TransactionStatus.POSTED &&
+                    it.transferState == TransferState.NONE &&
+                    it.transferKind == TransferKind.NONE
+            }
             .sortedBy { it.occurredAtMillis }
 
         var pairedCount = 0
-        for (tx in allTxs) {
-            if (tx.category != TransactionCategory.TRANSFER) {
-                if (detectAndLinkTransferPair(tx.id)) {
-                    pairedCount++
-                }
-            }
+        for (tx in candidates) {
+            if (detectAndLinkTransferPair(tx.id)) pairedCount++
         }
         return pairedCount
     }
@@ -111,27 +105,38 @@ class DetectTransferPairsUseCase(
     fun extractTransactionReference(body: String?): String? =
         TransactionReferenceExtractor.extractReference(body)
 
-    private fun isInternalTransferSignal(tx1: TransactionEntity, tx2: TransactionEntity): Boolean {
-        val s1 = tx1.smsBody?.lowercase() ?: ""
-        val s2 = tx2.smsBody?.lowercase() ?: ""
-        val transferKeywords = listOf("transfer", "upi", "imps", "neft", "sent to", "received from", "self", "trf")
-        val hasTransferSignal = transferKeywords.any { s1.contains(it) } || transferKeywords.any { s2.contains(it) }
-        val isNonMerchant = !isObviousMerchant(tx1.merchant) && !isObviousMerchant(tx2.merchant)
-        return hasTransferSignal && isNonMerchant
+    private suspend fun link(debit: TransactionEntity, credit: TransactionEntity, accounts: Map<Long, AccountEntity>) {
+        val debitAccountName = accounts[debit.accountId]?.name ?: "Account"
+        val creditAccountName = accounts[credit.accountId]?.name ?: "Account"
+        val (linkedDebit, linkedCredit) = TransferPairing.linked(debit, credit)
+        transactionDao.update(linkedDebit.copy(note = linkedDebit.note ?: "$NOTE_PREFIX to $creditAccountName"))
+        transactionDao.update(linkedCredit.copy(note = linkedCredit.note ?: "$NOTE_PREFIX from $debitAccountName"))
     }
 
-    private fun isGenericTransferContext(tx1: TransactionEntity, tx2: TransactionEntity): Boolean {
-        return !isObviousMerchant(tx1.merchant) && !isObviousMerchant(tx2.merchant)
-    }
+    private fun restore(tx: TransactionEntity, category: String, counts: Boolean): TransactionEntity =
+        TransferPairing.rejected(tx, TransactionCategory.valueOf(category), counts)
+            .let { if (it.note?.startsWith(NOTE_PREFIX) == true) it.copy(note = null) else it }
 
-    private fun isObviousMerchant(merchant: String): Boolean {
-        val lower = merchant.lowercase()
-        val commercialMerchants = listOf(
-            "swiggy", "zomato", "uber", "ola", "amazon", "flipkart", "myntra",
-            "netflix", "spotify", "google", "apple", "starbucks", "mcdonald",
-            "blinkit", "zepto", "instamart", "bigbasket", "bbnow", "irctc",
-            "makemytrip", "bookmyshow", "steam", "playstation", "epic games",
+    private fun prompt(debit: TransactionEntity, credit: TransactionEntity, accounts: Map<Long, AccountEntity>) =
+        TransferPrompt(
+            debitId = debit.id,
+            creditId = credit.id,
+            amount = debit.amount,
+            fromLabel = accounts[debit.accountId]?.let(TransferPromptText::accountLabel) ?: "Account",
+            toLabel = accounts[credit.accountId]?.let(TransferPromptText::accountLabel) ?: "Account",
+            debitPreviousCategory = debit.category.name,
+            debitPreviousCounts = debit.countsTowardBudget,
+            creditPreviousCategory = credit.category.name,
+            creditPreviousCounts = credit.countsTowardBudget,
         )
-        return commercialMerchants.any { lower.contains(it) }
+
+    private fun isSuspectedLeg(tx: TransactionEntity, debitId: Long) =
+        tx.transferState == TransferState.SUSPECTED && tx.transferGroupId == debitId
+
+    private fun isLinkedSelfLeg(tx: TransactionEntity, debitId: Long) =
+        tx.transferState == TransferState.CONFIRMED && tx.transferKind == TransferKind.SELF && tx.transferGroupId == debitId
+
+    private companion object {
+        const val NOTE_PREFIX = "Internal transfer"
     }
 }

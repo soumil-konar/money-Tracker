@@ -123,6 +123,7 @@ jobs:
             **/build/reports/tests/
             **/build/test-results/
             app/build/reports/lint-results-*.html
+            core/database/schemas/
           retention-days: 14
 
   # Installs the shrunk (R8) release build on an emulator and exercises it. A release build that
@@ -174,7 +175,9 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash .github/scripts/smoke-test.sh app/build/outputs/apk/sideload/release/app-sideload-release.apk
+          script: |
+            bash .github/scripts/smoke-test.sh app/build/outputs/apk/sideload/release/app-sideload-release.apk
+            ./gradlew --stacktrace :core:database:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.moneytracker.app.data.db.MigrationTest#migration_13_to_14_marks_old_rows_legacy,com.moneytracker.app.data.db.MigrationTest#migration_13_to_14_new_rows_default_to_none
 
       - name: Show Gradle errors as annotations
         if: failure()

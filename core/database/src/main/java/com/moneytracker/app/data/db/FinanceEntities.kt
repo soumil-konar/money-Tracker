@@ -14,6 +14,8 @@ import com.moneytracker.app.data.model.SubscriptionState
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
+import com.moneytracker.app.data.model.TransferState
 
 @Entity(
     tableName = "transactions",
@@ -52,6 +54,10 @@ data class TransactionEntity(
     val countsTowardBudget: Boolean = true,
     val availableBalance: Double? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val transferGroupId: Long? = null,
+    val transferState: TransferState = TransferState.NONE,
+    val transferKind: TransferKind = TransferKind.NONE,
+    val counterpartyAccountId: Long? = null,
 )
 
 val TransactionEntity.parseEngine: String
@@ -222,6 +228,18 @@ class FinanceTypeConverters {
 
     @TypeConverter
     fun toTransactionStatus(value: String): TransactionStatus = TransactionStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromTransferState(value: TransferState): String = value.name
+
+    @TypeConverter
+    fun toTransferState(value: String): TransferState = TransferState.valueOf(value)
+
+    @TypeConverter
+    fun fromTransferKind(value: TransferKind): String = value.name
+
+    @TypeConverter
+    fun toTransferKind(value: String): TransferKind = TransferKind.valueOf(value)
 
     @TypeConverter
     fun fromTransactionCategory(value: TransactionCategory?): String? = value?.name

@@ -205,7 +205,7 @@ class SmsParserTest {
         assertEquals(AccountKind.BANK, result.accountKind)
         assertEquals("6942", result.bankAccountLastFourDigits)
         assertEquals("SHILPA SHRIPAD NAIK", result.merchant)
-        assertEquals(TransactionCategory.TRANSFER, result.inferredCategory)
+        assertEquals(TransactionCategory.PAYMENTS_TO_PEOPLE, result.inferredCategory)
         assertNotNull(result.occurredAtMillis)
     }
 
@@ -416,6 +416,62 @@ class SmsParserTest {
         assertEquals(500.0, result.amount ?: 0.0, 0.0)
         assertEquals(TransactionDirection.DEBIT, result.direction)
         assertEquals("Ramesh Kumar", result.merchant)
+    }
+
+    @Test
+    fun `upi debit to a person is a payment to people and counts as spending`() {
+        val result = parser.parse(
+            sender = "HDFCBK",
+            body = "Rs 2000 debited from A/c XX1234 via UPI to RAHUL K. UPI Ref 412345678901",
+        )
+
+        assertFalse(result.shouldIgnore)
+        assertEquals(TransactionDirection.DEBIT, result.direction)
+        assertEquals(TransactionCategory.PAYMENTS_TO_PEOPLE, result.inferredCategory)
+        assertTrue(result.countsTowardBudget)
+    }
+
+    @Test
+    fun `upi credit from a person stays a transfer`() {
+        val result = parser.parse(
+            sender = "HDFCBK",
+            body = "Rs 2000 credited to A/c XX1234 via UPI from RAHUL K",
+        )
+
+        assertFalse(result.shouldIgnore)
+        assertEquals(TransactionDirection.CREDIT, result.direction)
+        assertEquals(TransactionCategory.TRANSFER, result.inferredCategory)
+        assertFalse(result.countsTowardBudget)
+    }
+
+    @Test
+    fun `bank debit for a wallet top-up stays on the bank as a transfer`() {
+        val result = parser.parse(
+            sender = "HDFCBK",
+            body = "Rs 500 debited from A/c XX1234 for Paytm wallet topup",
+        )
+
+        assertFalse(result.shouldIgnore)
+        assertEquals(TransactionDirection.DEBIT, result.direction)
+        assertEquals(AccountKind.BANK, result.accountKind)
+        assertEquals(TransactionCategory.TRANSFER, result.inferredCategory)
+        assertTrue(result.isWalletTopUp)
+        assertEquals("1234", result.bankAccountLastFourDigits)
+        assertFalse(result.countsTowardBudget)
+    }
+
+    @Test
+    fun `wallet app top-up credit is a wallet transfer`() {
+        val result = parser.parse(
+            sender = "PAYTM",
+            body = "Rs 500 credited to your Paytm Wallet. Money added to your Paytm wallet successfully.",
+        )
+
+        assertFalse(result.shouldIgnore)
+        assertEquals(TransactionDirection.CREDIT, result.direction)
+        assertEquals(AccountKind.WALLET, result.accountKind)
+        assertEquals(TransactionCategory.TRANSFER, result.inferredCategory)
+        assertTrue(result.isWalletTopUp)
     }
 }
 

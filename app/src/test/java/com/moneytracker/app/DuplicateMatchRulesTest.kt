@@ -51,4 +51,20 @@ class DuplicateMatchRulesTest {
         assertEquals(1L, DuplicateMatchRules.mergedAccountId(1L, null, incomingAccountIsExplicit = true))
         assertEquals(1L, DuplicateMatchRules.mergedAccountId(1L, 1L, incomingAccountIsExplicit = false))
     }
+
+    @Test
+    fun `sweep keeps both copies when both are transfer legs`() {
+        assertEquals(DuplicateMatchRules.SweepDelete.NONE, DuplicateMatchRules.sweepDelete(existingLinked = true, incomingLinked = true))
+    }
+
+    @Test
+    fun `sweep deletes the unlinked copy when only the incoming one is linked`() {
+        assertEquals(DuplicateMatchRules.SweepDelete.EXISTING, DuplicateMatchRules.sweepDelete(existingLinked = false, incomingLinked = true))
+    }
+
+    @Test
+    fun `sweep deletes the incoming copy otherwise`() {
+        assertEquals(DuplicateMatchRules.SweepDelete.INCOMING, DuplicateMatchRules.sweepDelete(existingLinked = true, incomingLinked = false))
+        assertEquals(DuplicateMatchRules.SweepDelete.INCOMING, DuplicateMatchRules.sweepDelete(existingLinked = false, incomingLinked = false))
+    }
 }

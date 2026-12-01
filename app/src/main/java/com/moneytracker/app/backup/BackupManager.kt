@@ -14,6 +14,8 @@ import com.moneytracker.app.data.model.SubscriptionState
 import com.moneytracker.app.data.model.TransactionCategory
 import com.moneytracker.app.data.model.TransactionDirection
 import com.moneytracker.app.data.model.TransactionStatus
+import com.moneytracker.app.data.model.TransferKind
+import com.moneytracker.app.data.model.TransferState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -216,6 +218,10 @@ object BackupManager {
                 put("countsTowardBudget", tx.countsTowardBudget)
                 put("availableBalance", tx.availableBalance)
                 put("createdAtMillis", tx.createdAtMillis)
+                put("transferGroupId", tx.transferGroupId)
+                put("transferState", tx.transferState.name)
+                put("transferKind", tx.transferKind.name)
+                put("counterpartyAccountId", tx.counterpartyAccountId)
             })
         }
         rootJson.put("transactions", txsArray)
@@ -352,6 +358,14 @@ object BackupManager {
                 countsTowardBudget = txJson.optBoolean("countsTowardBudget", true),
                 availableBalance = if (txJson.has("availableBalance") && !txJson.isNull("availableBalance")) txJson.getDouble("availableBalance") else null,
                 createdAtMillis = txJson.optLong("createdAtMillis", System.currentTimeMillis()),
+                // Restored rows are past rows and their ids change, so they are never re-paired.
+                transferGroupId = null,
+                transferState = TransferState.LEGACY,
+                transferKind = runCatching { TransferKind.valueOf(txJson.optString("transferKind", "NONE")) }
+                    .getOrDefault(TransferKind.NONE),
+                counterpartyAccountId = if (txJson.has("counterpartyAccountId") && !txJson.isNull("counterpartyAccountId")) {
+                    txJson.getLong("counterpartyAccountId").let { accountIdMap[it] ?: it }
+                } else null,
             )
             val insertedId = transactionDao.insert(tx)
             if (insertedId != -1L) {
