@@ -2,7 +2,7 @@
 
 A privacy-first personal finance tracker for Android, built for India. It builds your ledger automatically from bank and UPI alerts (status-bar notifications, SMS in the sideload build, and optionally Gmail), reconciles balances against the bank's own "Avl bal" messages, and keeps everything on your phone unless you explicitly switch cloud AI on.
 
-Highlights: real-time notification capture from known finance apps only, balance proofs, automatic transfer-pair detection, a review inbox for uncertain captures, encrypted backups, an on-device / cloud AI assistant with consent and redaction, Safe Spend and Budget widgets, a biometric app lock, and a Material 3 Expressive design with accessible colour themes.
+Highlights: real-time notification capture from known finance apps only, balance proofs, scored self-transfer pairing with notification actions, wallet top-up and untracked card spending tracking, a review inbox for uncertain captures, encrypted backups, an on-device / cloud AI assistant with consent and redaction, Safe Spend and Budget widgets, a biometric app lock, and a Material 3 Expressive design with accessible colour themes.
 
 ---
 
@@ -55,7 +55,7 @@ Highlights: real-time notification capture from known finance apps only, balance
                                                    │
         ┌──────────────────────────────────────────┴──────────────────────────────────────────┐
         ▼                                                                                     ▼
- [ Room Database v13 ]                                                            [ Vector Embedding Store ]
+ [ Room Database v14 ]                                                            [ Vector Embedding Store ]
  • Accounts (balance, proof snippets, verified status)                            • Gemini Embedding-2 (cloud mode only)
  • Transactions (availableBalance, budgetInclusion, note)                         • 256-dim Vector Store
  • FTS Virtual Table (Automated Triggers)                                         • Local Cosine Similarity
@@ -89,11 +89,11 @@ Highlights: real-time notification capture from known finance apps only, balance
 ## Key Features
 
 ### 1. Tri-Channel Ingestion Pipeline (Notifications + SMS + Gmail)
-- **Real-Time Notification Access (`NotificationListenerService`):** Captures status-bar notifications from Gmail (`com.google.android.gm`), UPI apps (Google Pay, PhonePe, Paytm, CRED, BHIM, Navi, Tata Neu, Amazon Pay) and banking apps, with cross-channel deduplication against SMS. No passwords, no OAuth, no background polling.
-- **Source allowlist:** Only those apps are read. SMS apps are read only for business senders (for example `AD-HDFCBK` or "HDFC Bank"), never personal conversations. If any other app posts something that looks like a payment alert, Settings lists it under **Apps waiting for approval** (package name only, never the content) so you can track or ignore it.
+- **Real-Time Notification Access (`NotificationListenerService`):** Captures status-bar notifications from Gmail (`com.google.android.gm`), UPI apps (Google Pay, PhonePe, Paytm, CRED, BHIM, Navi, Tata Neu, Amazon Pay) and banking apps, with cross-channel deduplication against SMS. Extracts `MessagingStyle` and `InboxStyle` stacked alerts as separate events, skips group summaries, catches up on active notifications on connect and requests rebind on disconnect. No passwords, no OAuth, no background polling.
+- **Source allowlist:** Only those apps are read. SMS apps are read only for business senders (for example `AD-HDFCBK` or "HDFC Bank"), never personal conversations. Compact amounts such as `Rs500` and `INR500` are also detected. If any other app posts something that looks like a payment alert, Settings lists it under **Apps waiting for approval** (package name only, never the content) so you can track or ignore it.
 - **Real-Time SMS Ingestion (sideload build):** Intercepts transactional SMS from Indian banks and payment gateways. Protected with `goAsync()` and a watchdog timeout to avoid ANRs. The Play Store build declares no SMS permissions.
 - **Direct TLS Gmail IMAP (optional, advanced):** Native socket client (`imap.gmail.com:993`) using a 16-letter Google App Password.
-- **Unified Pipeline:** All channels share one deduplication, exclusion, extraction, categorization and balance-adjustment path.
+- **Regex-First Live Enrichment & Unified Deduplication:** Live SMS and notifications wait up to 4 seconds for AI; if AI takes longer, the regex parse is saved first and the same AI call enriches the row in the background (disagreements move posted rows to Review without altering amount, direction or account). Cross-channel deduplication (`TransactionReferenceExtractor`, `DuplicateMatchRules`) avoids merging distinct payments and protects linked transfer legs.
 
 ### 2. Live Bank Account Reconciliation & Balance Proof Verification
 - **Fintech Ledger Reconciliation:** Separates genuine financial institutions (HDFC, ICICI, SBI, Axis) from payment rails (UPI) and merchants.
@@ -106,10 +106,11 @@ Highlights: real-time notification capture from known finance apps only, balance
 - **Forward Running Deltas:** The true-up anchor takes precedence over older bank snapshots; later transactions are applied as deltas.
 - **Audit Trails:** True-up timestamps and optional notes are kept in the account's verification metadata.
 
-### 4. Multi-Account Internal Transfer Pair Detection
-- **Self-Transfer Recognition:** Links matching debit and credit pairs between your own accounts.
-- **Temporal & Reference Matching:** Correlates transactions within a 5-minute window that share UPI, RRN or UTR references.
-- **Zero Budget Skew:** Detected pairs become `TRANSFER` with `countsTowardBudget = false`.
+### 4. Multi-Account Self-Transfer Pairing, Wallet Top-Ups & Card Bills
+- **Scored Self-Transfer Pairing:** Evaluates opposite-direction transactions across your accounts using shared UPI/RRN/UTR references (up to 7 days), named counterparty last-4 digits, self-transfer keywords, channel timing (2 hours for fast rails, 3 days for NEFT/RTGS/cheque), and safeguards that exclude refunds, reversals and commercial merchants.
+- **Actionable Transfer Notifications:** High-confidence pairs auto-link as `TRANSFER` (`countsTowardBudget = false`) with an **Undo** notification. Suspected pairs ask *"Transfer between your accounts?"* with **Yes** and **No** buttons handled in the background via `TransferActionReceiver`. Unknown bank or card accounts named on your own side prompt to **Add** (`••XXXX`) and re-run pairing.
+- **Wallet Top-Ups & Peer Payments:** Bank-to-wallet top-ups link or create the matching wallet credit (`WALLET_TOPUP`) without double-counting, while outgoing UPI/IMPS/NEFT/RTGS debits to people are categorized as **Payments to people** so they count toward spending.
+- **Untracked Card Spending:** Card bill payments remain `CARD_BILL` transfers; when a bill exceeds tracked card spending since the previous bill, the difference is recorded as **Untracked card spending**.
 
 ### 5. Dynamic Contextual Nudges & Personalized Experience
 - **On-Device Nudges:** Spend anomalies, spend velocity and budget pacing, shown as swipeable banners.
@@ -195,7 +196,7 @@ Highlights: real-time notification capture from known finance apps only, balance
 |---|---|---|
 | **Language** | Kotlin | 2.0.21 |
 | **UI Framework** | Jetpack Compose (Material 3 Expressive) | BOM 2024.10.01 |
-| **Local Database** | Room with SQLite FTS & Triggers, Paging 3 | 2.6.1 (Schema v13), Paging 3.3.2 |
+| **Local Database** | Room with SQLite FTS & Triggers, Paging 3 | 2.6.1 (Schema v14), Paging 3.3.2 |
 | **Security & Auth** | AndroidX Biometric, Android Keystore AES-256-GCM, PBKDF2 | Biometric 1.2.0-alpha05 |
 | **Home Screen Widgets** | Jetpack Glance + AppWidgetProvider | Glance 1.1.0 |
 | **Concurrency** | Kotlin Coroutines & StateFlow | 1.8.1 |
@@ -220,7 +221,7 @@ The project is split into Gradle modules:
 |---|---|
 | `:app` | UI, navigation, DI wiring, use cases, repository, workers, widgets, backup and export |
 | `:core:model` | Domain models and records shared by every module (`FinanceModels.kt`, `DomainRecords.kt`) |
-| `:core:parser` | SMS/notification parsing: `SmsParser`, `BankDetector`, `BalanceProofVerifier`, `PromotionalDetector` |
+| `:core:parser` | SMS/notification parsing: `SmsParser`, `BankDetector`, `BalanceProofVerifier`, `PromotionalDetector`, `TransactionReferenceExtractor`, `TransferSignals` |
 | `:core:database` | Room database, entities, DAOs and exported schemas (`core/database/schemas`) |
 | `:core:ai` | `GeminiApiClient`, `OnDeviceAiEngine`, `AiCoreNanoManager`, `FinanceRagEngine`, `CloudPromptRedactor`, `MerchantSanitizer`, `SpendingAssistantGuardrail` |
 | `:baselineprofile` | Baseline Profile generator and startup benchmark |
@@ -240,7 +241,10 @@ app/src/main/java/com/moneytracker/app/
 ├── di/
 │   └── AppModule.kt             # Koin modules (database, preferences, use cases, workers, view model)
 ├── domain/usecase/              # IngestTransaction, ReconcileLedger, DetectTransferPairs,
-│                                #   GenerateSpendingInsights, SyncGmailAlerts
+│                                #   GenerateSpendingInsights, SyncGmailAlerts, AiEnrichment,
+│                                #   CardBillMath, DuplicateMatchRules, TransferPairing,
+│                                #   TransferPrompter, TransferPromptText, UnknownAccountRules,
+│                                #   WalletTopUpRules
 ├── email/
 │   └── EmailSyncManager.kt      # Direct TLS socket IMAP client with spam pre-filtering
 ├── export/
@@ -248,8 +252,11 @@ app/src/main/java/com/moneytracker/app/
 ├── growth/                      # "Fintech Wrapped" story card generator
 ├── notification/
 │   ├── AppNotificationManager.kt           # Channels and private (lock-screen-safe) notifications
+│   ├── NotificationContentExtractor.kt     # MessagingStyle, InboxStyle & group-summary handling
 │   ├── NotificationSourcePolicy.kt         # Which apps may enter the ingestion pipeline
-│   └── TransactionNotificationListenerService.kt # Real-time status bar alert listener
+│   ├── RecentNotificationEvents.kt         # In-process LRU deduplication for repeated posts
+│   ├── TransactionNotificationListenerService.kt # Real-time status bar alert listener
+│   └── TransferActionReceiver.kt           # Background Yes/No/Undo/Add actions for notifications
 ├── sms/                         # SmsReceiver (goAsync) and SmsImportManager (sideload build)
 ├── ui/
 │   ├── components/              # Cards, charts, dialogs, AmountKeypad, TransactionDetailSheet,
@@ -280,7 +287,7 @@ app/src/main/java/com/moneytracker/app/
 
 ## Database Schema & Migrations
 
-The database is powered by Room with automated schema versioning (current version 13). Every version's schema is exported to `core/database/schemas`, and migrations live in `core/database/.../FinanceDatabase.kt`. Destructive fallback is enabled in debug builds only.
+The database is powered by Room with automated schema versioning (current version 14). Every version's schema is exported to `core/database/schemas`, and migrations live in `core/database/.../FinanceDatabase.kt`. Destructive fallback is enabled in debug builds only.
 - **Migration 5 to 6:**
   - Adds the SQLite FTS virtual table `transactions_fts` with automated triggers (`transactions_ai`, `transactions_ad`, `transactions_au`). The trigger on update means clearing a message's text also removes it from the search index.
   - Adds `transaction_embeddings` for 256-dimensional semantic vectors.
@@ -294,6 +301,7 @@ The database is powered by Room with automated schema versioning (current versio
 - **Migration 9 to 10:**
   - `scheduled_transactions`: adds `isPaid`, `paidAtMillis`, `matchedTransactionId` and `requiresConfirmation` for bill tracking and settlement reconciliation.
 - **Migrations 10 to 13:** see `FinanceDatabase.kt` and the exported schema JSON files.
+- **Migration 13 to 14:** `transactions`: adds `transferGroupId`, `transferState`, `transferKind` and `counterpartyAccountId` for self-transfer pairing and card/wallet reconciliation, and marks pre-v14 rows as `LEGACY`.
 
 ---
 
@@ -374,7 +382,8 @@ GitHub Actions (`.github/workflows`):
 
 | Workflow | When | What it does |
 |---|---|---|
-| **Android CI** | Every push and pull request | Unit tests for all modules and both flavors; debug builds; release builds with R8; a 16 KB page-size check; lint (fails on new errors once the baseline exists). A second job installs the shrunk release build on an API 34 emulator, delivers a bank SMS to the receiver, sends 300 random UI events and fails on a crash, ANR or R8-style linkage error. |
+| **Android CI** | Every push and pull request | Unit tests for all modules and both flavors; debug builds; release builds with R8; a 16 KB page-size check; lint (fails on new errors once the baseline exists). A second job installs the shrunk release build on an API 34 emulator, delivers a bank SMS to the receiver, sends 300 random UI events, runs Room v13 → v14 migration tests, and fails on a crash, ANR or R8-style linkage error. |
+| **Release** | Tag push (`v*`) or manual dispatch | Checks tag matches `versionName` and `docs/releases/<tag>.md` exists; when `MT_KEYSTORE_*` secrets are set, builds, signs and verifies the sideload release APK and attaches it with a SHA-256 checksum to the GitHub Release. |
 | **Baseline Profile** | Started manually | Generates the Baseline Profile on a managed emulator, reports cold-start times with and without it, and commits the profile to `main`. |
 | **Lint Baseline** | Started manually | Re-records the known lint issues in `app/lint-baseline.xml`. Run it again after fixing a batch of old issues, to shrink the file. |
 
